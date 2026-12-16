@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { findBomb, acceptMiss, act, advance, ranking, rangeOf, SPECIALS, type Kind, check, solves, debt, flip, join, loanCost, mergeStats, newState, P, profit, quotesFor, start, tick, viewFor, type State } from './engine'
+import { findBomb, acceptMiss, act, advance, ranking, rangeOf, SPECIALS, type Kind, check, solves, debt, flip, join, loanCost, mergeStats, newState, P, profit, quotesFor, start, tick, viewFor, worth, type State } from './engine'
+import { beat, handValue, spinResult } from './casino'
 import { BOMBS } from './begriffe'
 import { botStep } from './bots'
 import { findIn, LISTS } from './lists'
@@ -17,7 +18,10 @@ function game(n: number, seed = 1): [State, () => number] {
 function normal(n = 4): [State, () => number] {
   for (let seed = 1; ; seed++) {
     const [s, rng] = game(n, seed)
-    if (s.r!.kind === 'normal' && s.r!.mod === 'none') return [s, rng]
+    if (s.r!.kind !== 'normal' || s.r!.mod !== 'none') continue
+    s.settings.cards = false
+    advance(s, 0, rng)
+    return [s, rng]
   }
 }
 
@@ -39,7 +43,7 @@ describe('Fragen', () => {
       }
       if (q.tol !== undefined) expect(Number(q.a[0]) > q.tol && q.tol > 0, q.q).toBe(true)
     }
-    expect(new Set(QUESTIONS.map((q) => q.q)).size).toBe(QUESTIONS.length)
+    expect(QUESTIONS.map((q) => q.q).filter((x, i, a) => a.indexOf(x) !== i)).toEqual([])
   })
   it('Listen für „Nenne fünf“ sind eindeutig und finden jede Schreibweise', () => {
     for (const l of LISTS) {
@@ -303,7 +307,7 @@ describe('Spezialrunden', () => {
     const s = newState({}, [], { length: 4, off: [], passes: 3, lives: 2 })
     for (let i = 0; i < 6; i++) join(s, 'p' + i, 'Name' + i, '')
     start(s, 0, seeded(5))
-    expect(s.plan.map((x) => x.kind).filter((k) => k !== 'normal').sort()).toEqual([...SPECIALS.map(([k]) => k), 'liste', 'liste', 'liste'].sort())
+    expect(s.plan.map((x) => x.kind).filter((k) => k !== 'normal').sort()).toEqual([...SPECIALS.map(([k]) => k), 'liste', 'liste', 'liste', 'finale'].sort())
   })
 })
 
@@ -372,7 +376,7 @@ it('Kredit: Der Bankvogel unterbricht kurz, danach geht die Wette weiter und Bli
   }
 })
 it('Sheriff, Don und Barkeeper kommen nur nach Anlass, mit Abstand, und rechnen richtig ab', () => {
-  const seen: Record<string, number> = { kopfgeld: 0, don: 0, schnaps: 0 }
+  const seen: Record<string, number> = { kopfgeld: 0, don: 0 }
   let shot = 0
   for (let seed = 1; seed < 30; seed++) {
     const [s, rng] = game(5, seed)
@@ -387,7 +391,7 @@ it('Sheriff, Don und Barkeeper kommen nur nach Anlass, mit Abstand, und rechnen 
         expect(s.phase).not.toBe('bet')
         if (s.phase === 'payout') for (const x of r.pays) expect(r.ok[x.pid] ? x.delta >= 100 : x.delta <= 0, x.text).toBe(true)
       }
-      if (r && (r.kind === 'kopfgeld' || r.kind === 'schnaps')) {
+      if (r && r.kind === 'kopfgeld' && !s.nade && !s.casino && !s.bar) {
         const id = r.who[0]
         if (s.idx !== idx) {
           idx = s.idx
@@ -403,11 +407,10 @@ it('Sheriff, Don und Barkeeper kommen nur nach Anlass, mit Abstand, und rechnen 
           }
         }
         if (s.phase === 'lift' || s.phase === 'answer') had = P(s, id).chips
-        if (s.phase === 'answer' && r.kind === 'schnaps') expect(viewFor(s, id, t).r!.q === QUESTIONS[r.q].q).toBe(r.drink === 0)
         if (s.phase === 'shot' && s.gun?.by === 'sheriff') { shot++; expect(r.ok[id]).toBe(false) }
         if (s.phase === 'payout' && r.pays.length) {
-          const lost = r.kind === 'kopfgeld' ? Math.min(r.price, had) : 0
-          expect(P(s, id).chips).toBe(had + (r.ok[id] ? (r.kind === 'kopfgeld' ? 300 : [150, 300, 600][r.drink]) : -lost))
+          const lost = Math.min(r.price, had)
+          expect(P(s, id).chips).toBe(had + (r.ok[id] ? 300 : -lost))
         }
       }
       botStep(s, s.players.map((p) => p.id), t, rng)
@@ -418,7 +421,6 @@ it('Sheriff, Don und Barkeeper kommen nur nach Anlass, mit Abstand, und rechnen 
   console.log('Besuche in 29 Partien', seen, 'Schüsse vom Sheriff', shot)
   expect(seen.kopfgeld).toBeGreaterThan(15)
   expect(seen.don).toBeGreaterThan(10)
-  expect(seen.schnaps).toBeGreaterThan(10)
   expect(shot).toBeGreaterThan(3)
 })
 it('Nachname reicht, aber nur bei Fragen nach Menschen', () => {
@@ -525,4 +527,150 @@ describe('Granate', () => {
       else { expect(n).toBeGreaterThanOrEqual(1); expect(n).toBeLessThanOrEqual(2) }
     }
   }, 60000)
+})
+
+describe('Casino, Barkeeper, Finale', () => {
+  const run = (n: number, seed: number, each: (s: State, t: number, rng: () => number, was: string) => void, length: 2 | 3 | 4 = 3) => {
+    const s = newState({}, [], { length, off: [], passes: 3, lives: 2 }), rng = seeded(seed)
+    for (let i = 0; i < n; i++) join(s, 'p' + i, 'Name' + i, '')
+    start(s, 0, rng)
+    let t = 0, was = ''
+    while (s.phase !== 'final' && t < 4e7) {
+      t += 500
+      tick(s, t, rng)
+      each(s, t, rng, was)
+      was = s.phase
+      botStep(s, s.players.map((p) => p.id), t, rng)
+      for (const p of s.players) viewFor(s, p.id, t)
+    }
+    expect(s.phase).toBe('final')
+    return s
+  }
+  it('jede Partie hat beide Casino-Spiele, Halbzeit und Finale, und höchstens ein Extra zwischen zwei Runden', () => {
+    let bars = 0
+    for (let seed = 1; seed < 40; seed++) for (const n of [2, 3, 6, 10]) {
+      const games: string[] = [], extras: Record<number, Set<string>> = {}, kinds: string[] = []
+      let half = 0, bar = 0, end = -1
+      const s = run(n, seed, (s, _, __, was) => {
+        const x = s.casino ? 'casino' : s.nade ? 'nade' : s.bar ? 'bar' : s.phase === 'halbzeit' ? 'halb' : s.phase === 'aim' ? 'gun' : ''
+        if (x) (extras[s.idx] ??= new Set()).add(x + (s.endGame && s.casino ? 'Ende' : ''))
+        if (s.phase === 'kasse' && was !== 'kasse') { games.push(s.casino!.game); end = s.idx }
+        if (s.phase === 'halbzeit' && was !== 'halbzeit') half++
+        if (s.phase === 'zeche' && was !== 'zeche') bar++
+        if (s.phase === 'title' && was !== 'title') kinds.push(s.r!.kind)
+      })
+      expect([...games].sort(), `n${n} seed${seed}`).toEqual(['blackjack', 'roulette'])
+      expect(end).toBe(s.plan.length - 2)
+      expect(half).toBe(1)
+      expect(kinds.filter((k) => k === 'finale').length).toBe(1)
+      expect(kinds.at(-1)).toBe('finale')
+      expect(kinds[0]).not.toBe('dumm')
+      if (n >= 3) expect(kinds).toContain('dumm')
+      else expect(kinds).not.toContain('dumm')
+      for (const x of Object.values(extras)) expect([...x].filter((y) => y !== 'casinoEnde').length).toBeLessThanOrEqual(1)
+      if (bar) bars++
+    }
+    expect(bars).toBeGreaterThan(150)
+  }, 120000)
+  it('Casino: niemand setzt mehr als die Hälfte, die Auszahlung stimmt, keiner rutscht ins Minus', () => {
+    let before: Record<string, number> = {}
+    for (let seed = 1; seed < 40; seed++) run(4, seed, (s, _, __, was) => {
+      const c = s.casino
+      if (!c) return
+      if ((s.phase === 'kugel' || s.phase === 'haus') && was !== s.phase) {
+        before = Object.fromEntries(s.players.map((p) => [p.id, p.chips]))
+        for (const p of s.players) {
+          const sum = Object.values(c.bets[p.id]).reduce((a, b) => a + b, 0)
+          expect(sum).toBeGreaterThanOrEqual(50)
+          expect(sum).toBeLessThanOrEqual(Math.max(50, p.chips / 2 + 5))
+        }
+      }
+      if (s.phase === 'kasse' && was !== 'kasse') for (const p of s.players) {
+        expect(p.chips).toBe(before[p.id] + c.out[p.id])
+        expect(p.chips).toBeGreaterThanOrEqual(Math.min(0, before[p.id]))
+        if (c.game === 'roulette' && !c.free.includes(p.id)) expect(c.out[p.id]).toBe(spinResult(c.bets[p.id], c.n))
+      }
+    })
+  }, 60000)
+  it('Roulette lehnt ungültige Einsätze ab', () => {
+    const [s, rng] = game(2)
+    s.casino = { game: 'roulette', bets: {}, ready: [], free: [], n: -1, deck: [], hands: {}, bank: [], out: {} }
+    s.phase = 'roulette'
+    const no = (bets: Record<string, number>) => expect(act(s, 'p0', { t: 'table', bets }, 0, rng)).toBe(false)
+    no({ red: 40 }); no({ red: 501 }); no({ n7: 21, red: 50 }); no({ quatsch: 60 }); no({ red: -5, black: 60 }); no({ bj: 100 })
+    expect(act(s, 'p0', { t: 'table', bets: { red: 480, n7: 20 } }, 0, rng)).toBe(true)
+    expect(act(s, 'p0', { t: 'table', bets: { red: 50 } }, 0, rng)).toBe(false)
+    expect(JSON.stringify(viewFor(s, 'p1', 0))).not.toContain('480')
+    advance(s, 0, rng)
+    expect(s.phase).toBe('kugel')
+    expect(viewFor(s, 'p1', 0).casino!.n).toBe(-1)
+    expect(Object.keys(s.casino.bets.p1).length).toBe(1)
+  })
+  it('Blackjack: Ass zählt 1 oder 11, Gleichstand gibt den Einsatz zurück', () => {
+    expect([handValue([0, 12]), handValue([0, 12, 5]), handValue([0, 13, 8])]).toEqual([21, 17, 21])
+    expect(beat([0, 12], [9, 10])).toBe(1.5)
+    expect(beat([9, 10], [12, 11])).toBe(0)
+    expect(beat([9, 10, 5], [9, 10, 6])).toBe(-1)
+    expect(beat([9, 1], [9, 10, 6])).toBe(1)
+  })
+  it('Barkeeper: Das Trinkgeld wandert vom Opfer zum Letzten', () => {
+    let seen = 0
+    for (let seed = 1; seed < 20; seed++) {
+      let sum = 0, by = 0, at = 0, b: State['bar']
+      run(4, seed, (s, _, __, was) => {
+        if (s.phase === 'tresen') expect(s.bar!.by).toBe([...s.players].sort((a, b) => worth(a) - worth(b))[0].id)
+        if (s.phase === 'zeche' && was !== 'zeche') { b = s.bar; sum = s.players.reduce((a, p) => a + p.chips, 0); by = P(s, b!.by).chips; at = P(s, b!.at!).chips }
+        if (was === 'zeche' && s.phase !== 'zeche') {
+          seen++
+          expect(s.players.reduce((a, p) => a + p.chips, 0)).toBe(sum)
+          expect([P(s, b!.by).chips - by, at - P(s, b!.at!).chips]).toEqual([b!.amt, b!.amt])
+          expect(b!.by).not.toBe(b!.at)
+        }
+      })
+    }
+    expect(seen).toBeGreaterThan(15)
+  }, 60000)
+  it('Finale: Einsatz geheim, richtig bringt ihn dazu, falsch kostet ihn', () => {
+    const [s, rng] = game(3)
+    s.plan = [s.plan[0], { kind: 'finale', mod: 'none', who: [] }]
+    s.endGame = true
+    s.settings.gun = false
+    s.nades = []; s.slots = []
+    until(s, rng, 'payout')
+    while (s.r!.kind !== 'finale') advance(s, 0, rng)
+    until(s, rng, 'bid')
+    expect(viewFor(s, 'p0', 0).r!.q).toBeNull()
+    s.players.forEach((p) => (p.chips = 800))
+    act(s, 'p0', { t: 'bid', amt: 800 }, 0, rng)
+    expect(JSON.stringify(viewFor(s, 'p1', 0).r)).not.toContain('800')
+    act(s, 'p1', { t: 'bid', amt: 300 }, 0, rng)
+    act(s, 'p2', { t: 'bid', amt: 0 }, 0, rng)
+    expect(s.phase).toBe('answer')
+    const q = QUESTIONS[s.r!.q]
+    act(s, 'p0', { t: 'answer', text: q.a[0] }, 0, rng)
+    act(s, 'p1', { t: 'answer', text: q.opts![0] }, 0, rng)
+    act(s, 'p2', { t: 'answer', text: q.a[0] }, 0, rng)
+    until(s, rng, 'payout')
+    expect(['p0', 'p1', 'p2'].map((i) => P(s, i).chips)).toEqual([1600, 500, 800])
+  })
+  it('der Letzte wählt aus zwei verschiedenen Themen', () => {
+    let seen = 0
+    for (let seed = 1; seed < 20; seed++) run(4, seed, (s, _, rng, was) => {
+      if (s.phase !== 'wahl' || was === 'wahl') return
+      const v = viewFor(s, s.r!.who[0], 0)
+      expect(new Set(v.choices).size).toBe(2)
+      const want = s.r!.choice![1]
+      expect(act(s, s.players.find((p) => p.id !== s.r!.who[0])!.id, { t: 'wahl', n: 1 }, 0, rng)).toBe(false)
+      act(s, s.r!.who[0], { t: 'wahl', n: 1 }, 0, rng)
+      expect(s.r!.q).toBe(want)
+      seen++
+    })
+    expect(seen).toBeGreaterThan(10)
+  }, 60000)
+  it('mindestens 40 Kategorien, jede mit genug Fragen', () => {
+    const n: Record<string, number> = {}
+    for (const q of QUESTIONS) n[q.c] = (n[q.c] ?? 0) + 1
+    expect(Object.keys(n).length).toBeGreaterThanOrEqual(40)
+    expect(Object.entries(n).filter(([, x]) => x < 12)).toEqual([])
+  })
 })

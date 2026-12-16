@@ -60,18 +60,23 @@ export const sfx = {
   cock: () => { noise(0, 0.03, 0.28, 7000, 3000); tone(1250, 0, 0.03, 0.06, 'square'); noise(0.11, 0.04, 0.34, 5200, 1800); tone(640, 0.11, 0.05, 0.07, 'square') },
   revolver: () => { noise(0, 0.09, 0.7, 12000, 2500); noise(0.01, 0.7, 0.45, 5200, 160); tone(95, 0, 0.28, 0.32); for (let i = 1; i < 4; i++) noise(i * 0.17, 0.35, 0.1 / i, 1800, 200) },
   whizz: () => { noise(0, 0.5, 0.12, 9000, 1500); tone(1900, 0, 0.1, 0.02) },
-  // Granate: plumpst auf den Tisch, Stift raus, fliegt, piept, explodiert
+  // Dynamit: plumpst auf den Tisch, Streichholz und Lunte zischen, fliegt, knistert, explodiert
   thud: () => { noise(0, 0.12, 0.35, 900, 90); tone(120, 0, 0.14, 0.2) },
-  pin: () => { noise(0, 0.03, 0.2, 8000, 4000); [3100, 4200].forEach((f, i) => tone(f, i * 0.05, 0.35, 0.05, 'triangle')) },
+  pin: () => { noise(0, 0.12, 0.2, 9000, 2500); noise(0.14, 1.3, 0.11, 12000, 5000) },
   toss: () => noise(0, 0.22, 0.14, 700, 2600),
-  beep: () => { tone(1480, 0, 0.06, 0.07, 'square'); noise(0, 0.02, 0.08, 6000, 3000) },
+  beep: () => { tone(980, 0, 0.035, 0.06, 'square'); for (let i = 0; i < 4; i++) noise(Math.random() * 0.25, 0.02 + Math.random() * 0.05, 0.07, 12000, 4000) },
   boom: () => { noise(0, 2.2, 0.85, 4200, 45); noise(0.03, 0.5, 0.5, 9000, 400); tone(52, 0, 1.2, 0.4); tone(34, 0.03, 1.6, 0.35); for (let i = 0; i < 10; i++) clink(0.7 + Math.random() * 1.3) },
   cash: () => { noise(0, 0.06, 0.15, 6000, 3000); [1568, 2093].forEach((f, i) => tone(f, 0.08 + i * 0.07, 0.7, 0.05)) },
   don: () => [[110, 0], [131, 0.42], [156, 0.84], [104, 1.26]].forEach(([f, at]) => { tone(f, at, 0.9, 0.1, 'triangle'); tone(f * 1.5, at, 0.7, 0.03) }),
   click: () => { noise(0, 0.03, 0.3, 6000, 2500); tone(900, 0, 0.04, 0.05, 'square') },
   sheriff: () => [[587, 0, 0.16], [784, 0.17, 0.16], [587, 0.34, 0.16], [880, 0.51, 0.7], [698, 1.3, 0.16], [587, 1.47, 0.9]].forEach(([f, at, d]) => { tone(f, at, d + 0.1, 0.07); tone(f / 4, at, d, 0.05, 'triangle') }),
   pour: () => { noise(0, 0.8, 0.07, 1400, 3200); clink(0.85); clink(0.9) },
-  hiccup: () => { tone(420, 0, 0.07, 0.07); tone(760, 0.07, 0.06, 0.06) },
+  // Casino: Tisch ploppt auf, Kugel klackert, Karte gleitet
+  pop: () => { tone(180, 0, 0.1, 0.14); tone(420, 0.05, 0.12, 0.1); noise(0, 0.2, 0.12, 2400, 500) },
+  rattle: () => { noise(0, 0.025, 0.1, 7000, 3500); tone(2100 + Math.random() * 500, 0, 0.025, 0.02, 'triangle') },
+  card: () => noise(0, 0.1, 0.13, 6500, 1800),
+  /** Rundenstart: tiefer Schlag, dann ein Akkord */
+  round: () => { tone(65, 0, 1.4, 0.22); noise(0, 0.5, 0.1, 900, 80); [196, 294, 392].forEach((f, i) => tone(f, 0.35 + i * 0.1, 1.6, 0.045, 'triangle')) },
   roll: () => { for (let i = 0; i < 9; i++) clink(i * 0.07); [262, 392, 523].forEach((f, i) => tone(f, 0.45 + i * 0.09, 0.5, 0.05)) },
   clink: () => clink(0),
   chips: () => [0.32, 0.38, 0.43, 0.5].forEach(clink),

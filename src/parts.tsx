@@ -1,6 +1,6 @@
 import { animate, motion } from 'motion/react'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import type { Kind, Mod, Player } from './engine'
+import type { CardId, Kind, Mod, Player } from './engine'
 
 export const COLORS = ['#c8482f', '#2468b0', '#d9981c', '#7650b0', '#13988c', '#d94c84', '#4f8a35', '#3a3d48', '#7d8a99', '#7d4f2e']
 /** Die Pechvögel, gleiche Reihenfolge wie COLORS und die Figuren im Pub */
@@ -21,13 +21,16 @@ export const ROUND: Record<Kind, { name: string; how: string }> = {
   geier: { name: 'Pleitegeier', how: 'Der Führende gegen alle. Weiß er es nicht, teilen sich die Schlauen seine Beute.' },
   kopfgeld: { name: 'Kopfgeld', how: 'Der Sheriff jagt den Führenden, sobald der zu weit vorne liegt. Weiß er es nicht, knallt es.' },
   don: { name: 'Schutzgeld', how: 'Verzockt sich jemand, kommt Don Krähone. Wer falsch antwortet, wird abgeknallt und zahlt.' },
-  schnaps: { name: 'Schnapsrunde', how: 'Der Barkeeper hilft dem Pechvogel. Je härter der Drink, desto mehr Trinkgeld.' },
+  finale: { name: 'Finale', how: 'Eine letzte Frage für alle. Jeder setzt geheim auf sich selbst.' },
   auktion: { name: 'Auktion', how: 'Ihr seht nur die Kategorie. Das höchste Gebot bekommt die Frage.' },
   near: { name: 'Schätzduell', how: 'Alle schätzen. Wer am nächsten dran ist, holt den Topf.' },
   blitz: { name: '60 Sekunden', how: 'Einer gegen die Uhr. Wettet, wie viele Punkte er schafft. Fehler kosten einen Punkt.' },
   liste: { name: 'Nenne fünf', how: 'Eine Kategorie, 60 Sekunden, drei Fehler. Wettet, wie viele er schafft.' },
   wer: { name: 'Wer von uns?', how: 'Alle stimmen geheim ab. Dann wettet ihr, wen es trifft.' },
 }
+/** Namen der Extras, die zwischen den Runden kommen */
+export const EXTRA: Record<Exclude<CardId, Kind>, string> = { granate: 'Dynamit', bar: 'Der Barkeeper', roulette: 'Roulette', blackjack: 'Blackjack' }
+export const titleOf = (id: CardId) => (id in EXTRA ? EXTRA[id as keyof typeof EXTRA] : ROUND[id as Kind].name)
 export const MODS: Record<Mod, { name: string; how: string }> = {
   none: { name: '', how: '' },
   blind: { name: 'Blindwette', how: 'Gesetzt wird, bevor die Frage kommt. Gewinne zählen doppelt.' },

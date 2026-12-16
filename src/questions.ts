@@ -2,6 +2,7 @@ import { MORE } from './questions2'
 import { MORE3 } from './questions3'
 import { BLOCKS } from './fragen'
 import { read } from './fragen/lies'
+import { sort } from './fragen/sorten'
 
 /**
  * Fragen. Format je Zeile: Schwierigkeit|Frage|Antwort;erlaubte Variante;…
@@ -25,10 +26,14 @@ export interface Question {
 }
 
 export const CATS: Record<string, string> = {
-  alltag: 'Alltag', schule: 'Schulwissen', erde: 'Erdkunde', sport: 'Sport', musik: 'Musik',
-  film: 'Film & Serie', netz: 'Internet & Games', essen: 'Essen & Trinken', tiere: 'Tiere & Natur',
-  koerper: 'Körper', falle: 'Klingt leicht', spruch: 'Sprüche & Wörter', welt: 'Geschichte & Welt', technik: 'Technik & All',
-  marken: 'Marken & Geld', autos: 'Autos', emoji: 'Emoji-Rätsel', stimmts: 'Stimmt’s?', schaetz: 'Schätzfrage',
+  alltag: 'Alltag', schule: 'Schulwissen', mathe: 'Mathe', spruch: 'Sprüche & Wörter', englisch: 'Fremdsprachen', abk: 'Abkürzungen',
+  geschichte: 'Geschichte', welt: 'Geschichte & Welt', politik: 'Politik', physik: 'Physik', chemie: 'Chemie', weltraum: 'Weltraum', technik: 'Technik & Erfindungen',
+  koerper: 'Körper', tiere: 'Tiere', natur: 'Pflanzen & Natur', buch: 'Bücher', kunst: 'Kunst & Bauwerke', mythen: 'Götter, Glaube & Sagen',
+  erde: 'Erdkunde', haupt: 'Hauptstädte', deutschland: 'Deutschland', promis: 'Promis', mode: 'Mode', marken: 'Marken', werbung: 'Werbesprüche', geld: 'Geld & Wirtschaft',
+  autos: 'Autos', motor: 'Motorsport', fussball: 'Fußball', sport: 'Sport', musik: 'Musik', rap: 'Rap & Hip-Hop', deutsch: 'Deutsche Musik',
+  film: 'Filme', serien: 'Serien & Shows', trick: 'Zeichentrick & Disney', marvel: 'Superhelden', games: 'Videospiele', netz: 'Internet', nostalgie: 'Kindheit & 90er',
+  essen: 'Essen', trinken: 'Trinken', spiele: 'Karten- & Brettspiele',
+  falle: 'Klingt leicht', emoji: 'Emoji-Rätsel', stimmts: 'Stimmt’s?', schaetz: 'Schätzfrage',
 }
 
 const RAW: Record<string, string> = {
@@ -392,4 +397,4 @@ function line(c: string, text: string): Question {
   return x ? { ...base, opts: x.split(';'), free: plus === '+' } : base
 }
 const OLD = [RAW, MORE, MORE3].flatMap((x) => Object.entries(x)).flatMap(([c, block]) => block.trim().split('\n').map((x) => line(c, x)))
-export const QUESTIONS: Question[] = [...OLD, ...BLOCKS.flatMap((b) => read(b, line))]
+export const QUESTIONS: Question[] = [...OLD, ...BLOCKS.flatMap((b) => read(b, line))].map(sort)

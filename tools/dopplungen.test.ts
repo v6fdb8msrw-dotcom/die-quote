@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'fs'
 import { it } from 'vitest'
 import { check, norm } from '../src/text'
 import { QUESTIONS } from '../src/questions'
-const files = 'autos erde essen falle film leben mix musik netz sport sprache wissen'.split(' ')
+const files = 'autos erde essen falle film leben mix musik neu netz sport sprache wissen'.split(' ')
 const stop = new Set('welche welcher welches welchem welchen wie heisst heissen heissen nennt man ist sind war wurde der die das dem den des ein eine einen einem einer von vom im ins am an auf aus und oder wer was wofuer steht fuer mit zum zur hat haben wird man sich beim bei als nach viele gibt sagt ungefaehr normalerweise normales normaler song band deutschen deutsche deutschland land stadt kommt kam liegt film serie wo durch ueber'.split(' '))
 const W = (t: string) => [...new Set(t.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter((w) => w && !stop.has(w)))]
 it('dopplungen', () => {

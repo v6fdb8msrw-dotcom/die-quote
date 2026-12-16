@@ -43,13 +43,14 @@ const BIRD: Bird[] = [
   { main: '#2a2d38', dark: '#15171e', belly: '#fbf7ee', beak: '#f39a2a', tip: '#d2700f', iris: '#5aa0c8', lid: '#1d2029', leg: '#f39a2a', fat: 1.1, tall: 0.97 },
   { main: '#f4efe4', dark: '#d3cab8', belly: '#fffdf8', beak: '#4a4a54', tip: '#26262c', iris: '#e2783a', lid: '#e3d9c6', leg: '#6b6f78', fat: 0.98, tall: 1.02 },
   { main: '#6e4a30', dark: '#3d281a', belly: '#b8946c', beak: '#ecd09a', tip: '#3a2a20', iris: '#d8c23a', lid: '#c57f6c', leg: '#b9a58a', fat: 1.02, tall: 1.02 },
-  // Sonderfiguren, nicht wählbar: Bankvogel (Pelikan), Don Krähone (Krähe), Schluckspecht (Barkeeper)
+  // Sonderfiguren, nicht wählbar: Bankvogel (Pelikan), Don Krähone (Krähe), Schluckspecht (Barkeeper), Sheriff, Elster Estelle (Croupière)
   { main: '#e9e6df', dark: '#b9b5ab', belly: '#fffdf8', beak: '#f2a03a', tip: '#e0662a', iris: '#3f7fb5', lid: '#d8d2c4', leg: '#f0943a', fat: 1.12, tall: 1 },
   { main: '#25262f', dark: '#101116', belly: '#f3eee2', beak: '#3b3b45', tip: '#17171c', iris: '#d8342a', lid: '#33343f', leg: '#3a3a42', fat: 1.2, tall: 1 },
   { main: '#33323a', dark: '#17171c', belly: '#f5efe0', beak: '#b9a77a', tip: '#7d6c48', iris: '#7a4a1e', lid: '#4a4852', leg: '#8a8272', fat: 1, tall: 1 },
   { main: '#6b4022', dark: '#3c2212', belly: '#c99a62', beak: '#f6b62a', tip: '#e08f12', iris: '#e6a81c', lid: '#d9cfba', leg: '#f0b030', fat: 1.1, tall: 1 },
+  { main: '#1c2440', dark: '#0e5a6b', belly: '#fffaf0', beak: '#2c2b33', tip: '#17161a', iris: '#f0b428', lid: '#3f6fa8', leg: '#33323a', fat: 0.98, tall: 1 },
 ]
-export const [BANK, DON, WIRT, SHERIFF] = [10, 11, 12, 13]
+export const [BANK, DON, WIRT, SHERIFF, CROUPIER] = [10, 11, 12, 13, 14]
 const [GOCKEL, ARA, ENTE, EULE, PFAU, FLAMINGO, TUKAN, PINGUIN, KAKADU, GEIER] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
 
 /** Gefiederte Oberfläche: überlappende Schuppenfedern */
@@ -237,7 +238,7 @@ export class Figure {
     b.add(ball(0.26, 48), belly, [0, 0.78, 0.082 * w], [0, 0, 0], [0.94 * w, 0.98, 0.92 * w])
     for (let i = 0; i < 3; i++) b.add(ball(0.0145, 14), gold, [0, 0.69 + i * 0.085, (0.318 - Math.abs(i - 1) * 0.012) * w + (i === 2 ? -0.02 : 0)], [0, 0, 0], [1, 1, 0.6])
     // Schwanzfedern
-    if (kind !== PFAU) for (let i = -2; i <= 2; i++) b.add(plume(0.05, kind === GOCKEL ? 0.42 : kind === ARA ? 0.46 : 0.24), [dark, main, kind === ARA ? belly : dark][Math.abs(i)], [i * 0.035, 0.68, -0.24 * w], [kind === GOCKEL ? -0.7 + Math.abs(i) * 0.1 : -1.0, 0, -i * 0.22])
+    if (kind !== PFAU) for (let i = -2; i <= 2; i++) b.add(plume(0.05, kind === GOCKEL ? 0.42 : kind === ARA || kind === CROUPIER ? 0.46 : 0.24), [dark, main, kind === ARA ? belly : dark][Math.abs(i)], [i * 0.035, 0.68, -0.24 * w], [kind === GOCKEL ? -0.7 + Math.abs(i) * 0.1 : -1.0, 0, -i * 0.22])
     const trunk = new T.Group()
     b.build(trunk)
     this.body.add(trunk)
@@ -301,12 +302,13 @@ export class Figure {
       const pupil = new T.Group()
       const ir = new T.Mesh(ball(E * 0.6, 26).scale(1, 1, 0.34), iris), pu = new T.Mesh(ball(E * 0.4, 24).scale(1, 1, 0.34), black)
       const gl = new T.Mesh(ball(E * 0.13, 12), new T.MeshBasicMaterial({ color: '#ffffff' }))
-      ir.position.z = E * 0.86; pu.position.z = E * 0.98; gl.position.set(E * 0.18, E * 0.22, E * 1.06)
+      ir.position.z = E * 0.84; pu.position.z = E * 0.94; gl.position.set(E * 0.18, E * 0.22, E * 0.99)
       pupil.add(ir, pu, gl)
       eyeball.add(pupil)
       const lidM = soft({ color: c.lid, side: T.DoubleSide })
-      const up = new T.Mesh(new T.SphereGeometry(E * 1.075, 30, 16, 0, Math.PI * 2, 0, Math.PI / 2), lidM)
-      const low = new T.Mesh(new T.SphereGeometry(E * 1.06, 30, 16, 0, Math.PI * 2, 0, Math.PI / 2), lidM)
+      // Die Lider müssen weiter außen liegen als Pupille und Lichtpunkt, sonst scheinen die beim Zwinkern durch
+      const up = new T.Mesh(new T.SphereGeometry(E * 1.185, 30, 16, 0, Math.PI * 2, 0, Math.PI / 2), lidM)
+      const low = new T.Mesh(new T.SphereGeometry(E * 1.17, 30, 16, 0, Math.PI * 2, 0, Math.PI / 2), lidM)
       up.castShadow = wb.castShadow = true
       e.add(wb, eyeball, up, low)
       this.head.add(e)
@@ -319,7 +321,7 @@ export class Figure {
       { w: 0.062, h: 0.056, len: 0.155, bend: 0.045 }, { w: 0.092, h: 0.115, len: 0.175, bend: 0.17 }, { w: 0.108, h: 0.046, len: 0.205, bend: -0.028, blunt: true, flare: 0.16 }, { w: 0.05, h: 0.05, len: 0.115, bend: 0.085 },
       { w: 0.05, h: 0.045, len: 0.15, bend: 0.03 }, { w: 0.058, h: 0.056, len: 0.215, bend: 0.14 }, { w: 0.088, h: 0.1, len: 0.43, bend: 0.1, flare: 0.1 }, { w: 0.062, h: 0.05, len: 0.18, bend: 0.03 },
       { w: 0.074, h: 0.095, len: 0.135, bend: 0.15 }, { w: 0.062, h: 0.07, len: 0.25, bend: 0.15 },
-      { w: 0.085, h: 0.05, len: 0.36, bend: 0.05 }, { w: 0.07, h: 0.075, len: 0.24, bend: 0.06 }, { w: 0.045, h: 0.045, len: 0.3, bend: 0 }, { w: 0.075, h: 0.085, len: 0.24, bend: 0.13 },
+      { w: 0.085, h: 0.05, len: 0.36, bend: 0.05 }, { w: 0.07, h: 0.075, len: 0.24, bend: 0.06 }, { w: 0.045, h: 0.045, len: 0.3, bend: 0 }, { w: 0.075, h: 0.085, len: 0.24, bend: 0.13 }, { w: 0.05, h: 0.05, len: 0.21, bend: 0.035 },
     ][kind]
     const up = new Kit()
     const tipFrom = fl ? 0.62 : kind === TUKAN ? 0.74 : 0.8
@@ -464,16 +466,27 @@ export class Figure {
       const cloth = std({ color: '#f2ead8', roughness: 0.95 }), green = std({ color: '#1f5a3c', roughness: 0.85 })
       chest.add(ball(0.275, 36), green, [0, 0.71, 0.095], [0, 0, 0], [0.98, 0.72, 0.95]).add(box(0.12, 0.4, 0.022, 0.01), cloth, [0.2, 0.95, 0.17], [-0.28, 0.35, -0.12])
     }
+    if (kind === CROUPIER) {
+      // Grüner Blendschirm, rote Weste mit Goldknöpfen, Perlenohrringe und ein Chipschieber
+      const glass = std({ color: '#1fa05a', roughness: 0.12, transparent: true, opacity: 0.82, side: T.DoubleSide }), vest = std({ color: '#9c1f24', roughness: 0.7, side: T.DoubleSide }), pearl = std({ color: '#fffaf2', roughness: 0.15 }), w = woodM()
+      face.add(new T.TorusGeometry(HR * 1.0, 0.02, 10, 48), black, [0, 0.168, -0.01], [Math.PI / 2 - 0.1, 0, 0], [0.84, 0.84, 1.5])
+      const rim = new T.RingGeometry(HR * 0.8, HR * 1.62, 40, 4, Math.PI * 1.08, Math.PI * 0.84)
+      face.add(rim, glass, [0, 0.18, 0.0], [-Math.PI / 2 - 0.06, 0, 0])
+      for (const s of [-1, 1]) face.add(ball(0.021, 16), pearl, [s * (HR + 0.004), -0.085, 0.03]).add(ball(0.0065, 8), gold, [s * (HR + 0.002), -0.06, 0.03])
+      chest.add(new T.CylinderGeometry(0.235, 0.345, 0.44, 40, 1, true, Math.PI * 0.14, Math.PI * 1.72), vest, [0, 0.81, 0])
+      for (const s of [-1, 1]) for (let i = 0; i < 3; i++) chest.add(ball(0.014, 12), gold, [s * 0.135, 0.71 + i * 0.09, 0.305 - i * 0.022])
+      hold.add(cyl(0.009, 0.009, 0.62, 12), w, [0, 0.1, 0.06], [0.5, 0, 0]).add(box(0.17, 0.045, 0.014, 0.005), w, [0, 0.37, 0.21], [0.5, 0, 0])
+      for (let i = 0; i < 4; i++) hat.add(plume(0.026, 0.17 - i * 0.02), i % 2 ? std({ color: '#2f86c0', roughness: 0.35 }) : std({ color: '#171b2c', roughness: 0.6 }), [0, 0.0, -0.03 - i * 0.035], [-0.75 - i * 0.25, 0, 0])
+    }
     hat.build(this.crest)
     const f = new T.Group(), c = new T.Group()
     face.build(f); chest.build(c); hold.build(this.prop)
     this.head.add(f); this.body.add(c)
-    if (kind === BANK || kind === WIRT) this.L.hand.add(this.prop)
+    if (kind === BANK || kind === WIRT || kind === CROUPIER) this.L.hand.add(this.prop)
   }
   /** Was die Figur trägt (Koffer) */
   private prop = new T.Group()
   walking = false
-  drunk = false
 
   // ---------- Schrotflinte ----------
   private gun: T.Group | null = null
@@ -554,7 +567,7 @@ export class Figure {
   throwChips() { this.act = { kind: 'throw', t: 0 } }
   buzz() { this.act = { kind: 'buzz', t: 0 }; this.shed = 3 }
   fly() { if (!this.flying && !this.gone) { this.flying = 0.001; this.shed = 16 } }
-  back() { this.hit = 0; this.drunk = false; this.arm(false); this.soot(false); this.flying = 0; this.gone = false; this.root.visible = true; this.root.position.set(0, 0, 0); this.root.rotation.set(0, 0, 0); this.body.rotation.set(0, 0, 0) }
+  back() { this.hit = 0; this.arm(false); this.soot(false); this.flying = 0; this.gone = false; this.root.visible = true; this.root.position.set(0, 0, 0); this.root.rotation.set(0, 0, 0); this.body.rotation.set(0, 0, 0) }
   handWorld() { return this.R.hand.getWorldPosition(v(0, 0, 0)) }
   headWorld() { return this.head.getWorldPosition(v(0, 0, 0)) }
 
@@ -623,7 +636,6 @@ export class Figure {
       }
     }
     if (this.kind === DON || this.kind === SHERIFF) { angry = 0.8; lidUp = Math.max(lidUp, this.kind === DON ? 0.6 : 0.48); lidLow = Math.max(lidLow, 0.28) }
-    if (this.drunk && !this.armed) { roll += Math.sin(p * 1.6) * 0.42; lidUp = Math.max(lidUp, 0.72); lidLow = 0.3; jaw = Math.max(jaw, 0.12 + Math.max(0, Math.sin(p * 2.3)) * 0.2); lean += Math.sin(p * 1.1) * 0.09 }
     if (this.walking) { kick = Math.sin(p * 13) * 0.75; bob = Math.abs(Math.sin(p * 13)) * 0.045; roll = Math.sin(p * 6.5) * 0.12; saccade = 0.6 }
     if (this.armed) { l.set(0.0, 0.95, 0.5); r.set(-0.15, 0.94, 0.27); raiseL = raiseR = 0.25; spread = 0.08; speed = 20; lean = 0.06; angry = 0.75; lidUp = 0.6; lidLow = 0.36; saccade = 0; nod = 0; jaw = 0.02; if (!this.walking) { roll = 0; kick = 0 } }
     if (this.armed && this.kind === SHERIFF) {

@@ -1,4 +1,5 @@
-import { act, bombOf, answering, bettors, dummTurn, targets, teamOf, type Msg, type State } from './engine'
+import { FIELDS, handValue, TABLE_MIN } from './casino'
+import { act, barTargets, bombOf, answering, bettors, tableMax, dummTurn, targets, teamOf, type Msg, type State } from './engine'
 import { LISTS } from './lists'
 import { options, QUESTIONS, quick } from './questions'
 
@@ -6,9 +7,20 @@ const LIES = ['Käsefondue', 'Helmut Kohl', 'Osnabrück', 'Seegurke', '1987', 'D
 
 /** Testspieler (nur über ?bots=N): spielen eine ganze Partie ohne Handys durch. */
 export function botMove(s: State, pid: string, rng: () => number): Msg | null {
+  const me = s.players.find((p) => p.id === pid)!
+  const c = s.casino
+  switch (s.phase) {
+    case 'tresen': { const o = barTargets(s); return s.bar?.by === pid ? { t: 'bar', pid: o[Math.floor(rng() * o.length)] } : null }
+    case 'einsatz': return c!.ready.includes(pid) ? null : { t: 'table', bets: { bj: [TABLE_MIN, tableMax(s, pid)][Math.floor(rng() * 2)] } }
+    case 'roulette': {
+      if (c!.ready.includes(pid)) return null
+      const f = Object.keys(FIELDS).filter((x) => !/^n\d/.test(x)), out = f[Math.floor(rng() * f.length)]
+      return { t: 'table', bets: { [out]: Math.max(TABLE_MIN, tableMax(s, pid) - 40), ...(tableMax(s, pid) > 100 ? { ['n' + Math.floor(rng() * 37)]: 20 } : {}) } }
+    }
+    case 'karten': return !c!.hands[pid] || c!.ready.includes(pid) ? null : { t: handValue(c!.hands[pid]) < 16 ? 'hit' : 'stand' }
+  }
   const r = s.r
   if (!r) return null
-  const me = s.players.find((p) => p.id === pid)!
   const q = QUESTIONS[r.q]
   const reply = (): Msg => ({ t: 'answer', text: rng() < 0.62 ? q.a[0] : q.opts ? q.opts[0] : q.tol !== undefined ? String(Math.round(Number(q.a[0]) * 1.7)) : ['Keine Ahnung', 'Banane', '42', 'Lothar Matthäus'][Math.floor(rng() * 4)] })
   if (me.chips < 50 && !r.bets[pid] && s.phase === 'bet') return { t: 'loan' }
@@ -48,12 +60,13 @@ export function botMove(s: State, pid: string, rng: () => number): Msg | null {
       return !r.votes[pid] && c.length ? { t: 'vote', pid: c[Math.floor(rng() * c.length)] } : null
     }
     case 'aim': { const o = s.players.filter((p) => p.id !== pid); return s.gun?.by === pid ? { t: 'shoot', pid: o[Math.floor(rng() * o.length)].id } : null }
+    case 'karte': return s.read?.includes(pid) ? null : { t: 'read' }
     case 'heiss': {
       if (s.nade?.at !== pid) return null
       const a = bombOf(s).a
       return { t: 'answer', text: rng() < 0.75 ? a[Math.floor(rng() * a.length)][0] : 'Quatschwort' }
     }
-    case 'order': return r.who[0] === pid ? { t: 'order', n: Math.floor(rng() * 3) } : null
+    case 'wahl': return r.who[0] === pid ? { t: 'wahl', n: Math.floor(rng() * 2) } : null
     case 'double': return r.who[0] === pid ? { t: 'double', yes: rng() < 0.5 } : null
   }
   return null

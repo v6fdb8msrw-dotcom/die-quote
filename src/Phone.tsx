@@ -1,10 +1,11 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { Camera, Check, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { betText, BOUNTY, DRINKS, PROTECTION, SHERIFF, VISITS, LOOT, STREAK, LIST_PAY, missOpen, isAllIn, isSingle, isSolo, LOAN, LOAN_LIMIT, loanCost, nearPot, type Msg, type View } from './engine'
-import { drunk } from './text'
+import { betText, BOUNTY, PROTECTION, SHERIFF, VISITS, LOOT, STREAK, LIST_PAY, missOpen, isAllIn, isSingle, isSolo, LOAN, LOAN_LIMIT, loanCost, nearPot, type Msg, type View } from './engine'
+import { cardText, colorOf, FIELDS, handValue, isBlackjack, NUMBER_MAX, TABLE_MIN } from './casino'
 import { connect, LOCAL, type Link } from './net'
-import { Avatar, Chip, COLORS, Count, fmt, LETTERS, Logo, LOOKS, BIRDS, MODS, q1, ROUND, signed } from './parts'
+import { Avatar, Chip, COLORS, Count, fmt, LETTERS, Logo, LOOKS, BIRDS, MODS, q1, ROUND, signed, titleOf } from './parts'
+import { RULES } from './regeln'
 
 type V = View & { r: NonNullable<View['r']> }
 type Ask = (m: Msg) => void
@@ -83,6 +84,8 @@ export function Phone({ code }: { code: string }) {
     }, 1000)
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', wake) }
   }, [])
+  // Neue Seite, neuer Anfang: nach langen Listen nicht unten stehen bleiben
+  useEffect(() => { scrollTo(0, 0) }, [view?.phase, view?.round, !view?.casino?.mine])
   const ask: Ask = (m) => {
     navigator.vibrate?.(12)
     link.current?.send({ m }, hostId.current)
@@ -218,11 +221,19 @@ function Panel({ v, me, ask }: { v: View; me: View['players'][0]; ask: Ask }) {
     return <Wait t={place === 1 ? 'Du hast gewonnen!' : `Platz ${place}`} p={`${fmt(me.chips)} Chips. Deine neuen Quoten gelten ab der nächsten Partie.`} bird={me.color} />
   }
   if (v.phase === 'aim' && v.gun) return v.gun.by === v.you
-    ? <><h2>Dreimal richtig! Auf wen schießt du?</h2><p className="hint">Wer getroffen wird, verliert {LOOT} Chips an dich.</p><div className="list grid">{v.players.filter((p) => p.id !== v.you).map((p) => <button key={p.id} onClick={() => ask({ t: 'shoot', pid: p.id })}><Avatar p={p} /><span><b>{p.name}</b>{fmt(p.chips)} Chips</span></button>)}</div></>
+    ? <><h2>Zweimal richtig! Auf wen schießt du?</h2><p className="hint">Wer getroffen wird, verliert {LOOT} Chips an dich.</p><div className="list grid">{v.players.filter((p) => p.id !== v.you).map((p) => <button key={p.id} onClick={() => ask({ t: 'shoot', pid: p.id })}><Avatar p={p} /><span><b>{p.name}</b>{fmt(p.chips)} Chips</span></button>)}</div></>
     : <Wait t="Kopf einziehen!" p={`${nameOf(v, v.gun.by)} hat die Flinte geladen.`} />
   if (v.phase === 'shot' && v.gun) return <Shot v={v} />
+  if (v.card) return <Rule v={v} ask={ask} />
   if (v.nade && v.phase === 'boom') return <Boom v={v} />
   if (v.nade && (v.phase === 'granate' || v.phase === 'heiss')) return <Nade v={v} ask={ask} />
+  if (v.phase === 'runde') return <Wait t={v.r?.kind === 'finale' ? 'Letzte Runde' : `Runde ${v.round}`} p="Schau auf den Fernseher." />
+  if (v.phase === 'halbzeit') return <Wait t="Zwischenstand" p="Wer liegt vorn? Schau auf den Fernseher." />
+  if (v.bar) return <Bar v={v} ask={ask} />
+  if (v.casino) return <Table v={v} me={me} ask={ask} />
+  if (v.phase === 'wahl') return v.r?.who[0] === v.you
+    ? <><h2>Du liegst hinten und suchst dir das Thema aus</h2><div className="list cats">{v.choices!.map((c, n) => <button key={c} onClick={() => ask({ t: 'wahl', n })}><span><b>{c}</b></span></button>)}</div></>
+    : <Wait t={`${nameOf(v, v.r!.who[0])} sucht das Thema aus`} p={v.choices!.join(' oder ')} />
   if (!v.r) return null
   const w = v as V
   const r = w.r
@@ -233,17 +244,17 @@ function Panel({ v, me, ask }: { v: View; me: View['players'][0]; ask: Ask }) {
       if (r.kind === 'normal') return <Wait t={dran ? 'Du bist dran' : `${nameOf(v, r.who[0])} ist dran`} p={m.name ? `${m.name}: ${m.how}` : undefined} />
       if (r.kind === 'kopfgeld') return <Wait t={dran ? 'Auf dich ist Kopfgeld ausgesetzt' : 'Der Sheriff ist da'} p={dran ? `Du führst, und das gefällt dem Sheriff nicht. Weißt du die Antwort, bekommst du ${BOUNTY} Chips. Wenn nicht, kostet es dich bis zu ${fmt(r.price)}.` : `Er sucht ${nameOf(v, r.who[0])}. Wette richtig dagegen und kassiere mit.`} bird={dran ? me.color : undefined} />
       if (r.kind === 'don') return <Wait t="Don Krähone ist da" p={`Gleich kommt eine Frage für alle. Liegst du falsch, zahlst du ${PROTECTION} Chips und fliegst vom Stuhl.`} />
-      if (r.kind === 'schnaps') return <Wait t={dran ? 'Der geht aufs Haus' : 'Schnapsrunde'} p={dran ? 'Der Barkeeper hat Mitleid. Gleich darfst du bestellen.' : `${nameOf(v, r.who[0])} darf gleich etwas bestellen und muss dann eine Frage lösen.`} bird={dran ? me.color : undefined} />
       if (dran && isSolo(r.kind)) return <Wait t={r.kind === 'geier' ? 'Alle gegen dich' : 'Du bist dran'} p={r.kind === 'liste' ? `Gleich kommt eine Kategorie. Jeder Treffer bringt dir ${LIST_PAY[r.d]} Chips, alle fünf noch 200 dazu. Nach drei Fehlern ist Schluss.` : r.kind === 'geier' ? `Du führst. Weißt du es nicht, verlierst du bis zu ${fmt(r.price)} Chips.` : '60 Sekunden, so viele Fragen wie möglich. Jeder Punkt bringt dir 50 Chips, ein Fehler kostet einen Punkt.'} bird={me.color} />
       const team = r.teams.A.includes(v.you!) ? 'Du spielst für Team Grün.' : r.teams.B.includes(v.you!) ? 'Du spielst für Team Gold.' : 'Du darfst auf ein Team wetten.'
       return <Wait t={ROUND[r.kind].name} p={r.kind === 'team' ? team : ROUND[r.kind].how} />
     }
     case 'stake':
       return dran && r.mySelf === null ? <SelfStake v={w} me={me} ask={ask} /> : <Wait t={dran ? 'Einsatz steht' : `${nameOf(v, r.who[0])} setzt auf sich`} p={`${r.cat}, Quote ${q1(r.quotes[r.who[0]].yes)}`} />
-    case 'order': return dran ? <><h2>Was darf’s sein?</h2><p className="hint">Je härter der Drink, desto mehr Trinkgeld für die richtige Antwort. Falsch kostet nichts.</p><div className="list">{DRINKS.map((d, n) => <button key={d.name} onClick={() => ask({ t: 'order', n })}><span><b>{d.name}: {fmt(d.pays)} Chips</b>{d.how}</span></button>)}</div></> : <Wait t={`${nameOf(v, r.who[0])} bestellt`} p="Danach wettest du, ob es für die Antwort noch reicht." />
     case 'quote': return <Wait t="Die Quote steht" p={r.kind === 'normal' ? `${nameOf(v, r.who[0])}: ${q1(r.quotes[r.who[0]].yes)} auf „weiß es“` : undefined} />
     case 'lie': return r.lied === null ? <LieForm v={w} ask={ask} /> : <Wait t="Deine Lüge sitzt" p={`„${r.lied}“. Für jeden, der darauf reinfällt, bekommst du 100 Chips.`} />
-    case 'bid': return r.myBid === null ? <BidForm v={w} me={me} ask={ask} /> : <Wait t={r.myBid ? `${fmt(r.myBid)} Chips geboten` : 'Du bietest nicht mit'} p="Verrat nichts!" />
+    case 'bid':
+      if (r.kind === 'finale') return r.myBid === null ? <FinalForm v={w} me={me} ask={ask} /> : <Wait t={r.myBid ? `${fmt(r.myBid)} Chips auf dich` : 'Du riskierst nichts'} p="Verrat nichts! Gleich kommt die letzte Frage." />
+      return r.myBid === null ? <BidForm v={w} me={me} ask={ask} /> : <Wait t={r.myBid ? `${fmt(r.myBid)} Chips geboten` : 'Du bietest nicht mit'} p="Verrat nichts!" />
     case 'sold': return <Wait t={dran ? 'Die Frage gehört dir' : `${nameOf(v, r.who[0])} bekommt die Frage`} p={dran ? `Richtig bringt ${fmt(r.prize)} Chips, falsch kostet dein Gebot von ${fmt(r.price)}.` : 'Gleich wettest du darauf.'} />
     case 'poll': return r.polled ? <Wait t="Stimme ist drin" p={`Du hast für ${r.polled === v.you ? 'dich selbst' : nameOf(v, r.polled)} gestimmt.`} /> : <><h2>{r.q}</h2><div className="list grid">{v.players.map((p) => <button key={p.id} onClick={() => ask({ t: 'poll', pid: p.id })}><Avatar p={p} /><span><b>{p.id === v.you ? 'Ich' : p.name}</b></span></button>)}</div><p className="hint">Geheim: Am Fernseher stehen nur die Stimmen, nicht wer wen gewählt hat.</p></>
     case 'blitz': return dran ? <AnswerForm v={w} ask={ask} /> : <Wait t={`${nameOf(v, r.who[0])} hat ${r.points === 1 ? '1 Punkt' : `${r.points} Punkte`}`} p={r.myBet && !r.myBet.pass ? `Du hast auf „${betText(r.myBet.on)}“ gesetzt.` : 'Nicht vorsagen!'} />
@@ -259,7 +270,7 @@ function Panel({ v, me, ask }: { v: View; me: View['players'][0]; ask: Ask }) {
     case 'answer': {
       const mine = r.kind === 'duel' || r.kind === 'team' ? r.buzzed === v.you : r.kind === 'geier' || r.who.includes(v.you!)
       if (mine && r.myTyped === null) return <AnswerForm v={w} ask={ask} />
-      return <Wait t={mine ? 'Antwort ist drin' : `${nameOf(v, r.buzzed ?? r.who[0])} antwortet`} p={r.kind === 'all' || r.kind === 'near' ? 'Gleich wettest du auf die anderen.' : r.kind === 'don' ? 'Gleich geht der Don herum.' : undefined} />
+      return <Wait t={mine ? 'Antwort ist drin' : `${nameOf(v, r.buzzed ?? r.who[0])} antwortet`} p={r.kind === 'all' || r.kind === 'near' ? 'Gleich wettest du auf die anderen.' : r.kind === 'finale' ? 'Gleich wird aufgedeckt.' : r.kind === 'don' ? 'Gleich geht der Don herum.' : undefined} />
     }
     case 'buzz': {
       const can = !r.locked.includes(v.you!) && (r.kind === 'team' ? r.teams.A.includes(v.you!) || r.teams.B.includes(v.you!) : r.who.includes(v.you!))
@@ -303,13 +314,27 @@ function Shot({ v }: { v: View }) {
   return <Late ms={ms}><Wait t={me ? 'Peng! Du bist getroffen' : g.by === v.you ? 'Volltreffer!' : `${nameOf(v, g.at)} ist getroffen`} p={g.by === SHERIFF ? (me ? `Der Sheriff kassiert ${fmt(g.amt)} Chips von dir.` : 'Der Sheriff hat getroffen.') : me ? `${g.amt} Chips gehen an ${nameOf(v, g.by)}.` : g.by === v.you ? `${g.amt} Chips Beute von ${nameOf(v, g.at)}.` : undefined} bird={v.players.find((p) => p.id === g.at)?.color} /></Late>
 }
 
+/** Erklärkarte zum Nachlesen. Haben alle gedrückt, geht es sofort weiter. */
+function Rule({ v, ask }: { v: View; ask: Ask }) {
+  const c = v.card!, x = RULES[c.id], rest = v.players.filter((p) => p.online).length - c.n
+  return (
+    <>
+      <div className="rule">
+        <h2>{titleOf(c.id)}</h2>
+        <ol>{x.steps.map(([Icon, t]) => <li key={t}><Icon aria-hidden /><span>{t}</span></li>)}</ol>
+        <p className="win">{x.win}</p>
+      </div>
+      <button className="go" disabled={c.read} onClick={() => ask({ t: 'read' })}>{c.read ? (rest === 1 ? 'Einer liest noch' : `${rest} lesen noch`) : 'Verstanden'}</button>
+    </>
+  )
+}
 /** Zündschnur: läuft ab der Übergabe von allein herunter */
 function Fuse({ ms, paused }: { ms: number; paused: boolean }) {
   const [d] = useState(ms)
   return <div className="fuse" aria-hidden><i style={{ animationDuration: d + 'ms', animationPlayState: paused ? 'paused' : 'running' }} /></div>
 }
 /**
- * Granate: reihum einen Begriff zur Kategorie tippen. Das Feld steht allen die ganze Runde offen,
+ * Dynamit: reihum einen Begriff zur Kategorie tippen. Das Feld steht allen die ganze Runde offen,
  * damit die Tastatur nicht jedes Mal neu aufgeht und man schon vortippen kann.
  */
 function Nade({ v, ask }: { v: View; ask: Ask }) {
@@ -321,7 +346,7 @@ function Nade({ v, ask }: { v: View; ask: Ask }) {
     <form className={'nade' + (mine ? ' hot' : '')} onSubmit={(e) => { e.preventDefault(); if (mine && t.trim()) { ask({ t: 'answer', text: t }); setT('') } }}>
       {hot && <Fuse key={g.at + g.n} ms={v.left ?? 0} paused={v.paused} />}
       <p className="what">{g.what}</p>
-      <h2>{mine ? 'Du hast die Granate!' : next ? 'Gleich bist du dran' : hot ? `${nameOf(v, g.at)} hat die Granate` : 'Granate!'}</h2>
+      <h2>{mine ? 'Du hast das Dynamit!' : next ? 'Gleich bist du dran' : hot ? `${nameOf(v, g.at)} hat das Dynamit` : 'Dynamit!'}</h2>
       {!hot && <p>Reihum nennt jeder einen Begriff. Wer keinen mehr weiß, fliegt in die Luft.</p>}
       <input className="field" value={t} maxLength={40} onChange={(e) => setT(e.target.value)} placeholder={mine ? 'Schnell, ein Begriff!' : 'Schon mal vortippen'} autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="send" aria-label="Begriff" />
       <button className="go" disabled={!mine || !t.trim()} onPointerDown={(e) => e.preventDefault()}>{mine ? 'Weg damit' : 'Noch nicht dran'}</button>
@@ -351,13 +376,14 @@ function Loan({ me, ask }: { me: View['players'][0]; ask: Ask }) {
 }
 
 /** Einsatz aus Chips zusammentippen. */
-function Stake({ amt, set, me, min = 0 }: { amt: number; set: (n: number) => void; me: View['players'][0]; min?: number }) {
-  const add = (n: number) => set(Math.min(me.chips, amt + n))
+function Stake({ amt, set, me, min = 0, cap }: { amt: number; set: (n: number) => void; me: View['players'][0]; min?: number; cap?: number }) {
+  const top = cap ?? me.chips
+  const add = (n: number) => set(Math.min(top, amt + n))
   return (
     <div className="stake">
-      <div className="amt num">{fmt(amt)}{isAllIn(amt, me.chips) && <span>All-in</span>}</div>
-      <div className="tokens">{([[10, '#8a8577'], [50, '#c8553d'], [100, '#1f6b4a'], [500, '#2b2b2e']] as const).map(([n, c]) => <button key={n} disabled={amt >= me.chips} onClick={() => add(n)} aria-label={`${n} dazu`}><Chip color={c} /><b>{n}</b></button>)}</div>
-      <div className="two small"><button onClick={() => set(Math.min(min, me.chips))}>Zurücksetzen</button><button disabled={!me.chips} onClick={() => set(me.chips)}>All-in</button></div>
+      <div className="amt num">{fmt(amt)}{cap === undefined && isAllIn(amt, me.chips) && <span>All-in</span>}</div>
+      <div className="tokens">{([[10, '#8a8577'], [50, '#c8553d'], [100, '#1f6b4a'], [500, '#2b2b2e']] as const).map(([n, c]) => <button key={n} disabled={amt >= top} onClick={() => add(n)} aria-label={`${n} dazu`}><Chip color={c} /><b>{n}</b></button>)}</div>
+      <div className="two small"><button onClick={() => set(Math.min(min, me.chips))}>Zurücksetzen</button><button disabled={!top} onClick={() => set(top)}>{cap === undefined ? 'All-in' : 'Maximum'}</button></div>
     </div>
   )
 }
@@ -367,7 +393,7 @@ function SelfStake({ v, me, ask }: { v: V; me: View['players'][0]; ask: Ask }) {
   const [amt, set] = useState(min)
   return (
     <>
-      <p className="pq">{v.r.cat}, {['', 'leicht', 'mittel', 'schwer'][v.r.d]}</p>
+      <p className="pq theme">{v.r.cat}, {['', 'leicht', 'mittel', 'schwer'][v.r.d]}</p>
       <h2>Wie sicher bist du dir?</h2>
       <p className="hint">Deine Quote: <b>{q1(v.r.quotes[v.you!].yes)}</b>. Richtig bringt Einsatz mal Quote, falsch kostet den Einsatz.</p>
       <Stake amt={Math.max(amt, min)} set={(n) => set(Math.max(min, n))} me={me} min={min} />
@@ -389,7 +415,7 @@ function BetForm({ v, me, ask }: { v: V; me: View['players'][0]; ask: Ask }) {
   const go = useRef<HTMLButtonElement>(null) // kleine Handys: nach der Auswahl zu den Chips rollen
   return (
     <>
-      {r.q ? <p className="pq">{r.q}</p> : <p className="pq">{r.kind === 'normal' || r.kind === 'duel' ? `${r.cat}, ${['', 'leicht', 'mittel', 'schwer'][r.d]}` : ROUND[r.kind].name}</p>}
+      {r.q ? <p className="pq">{r.q}</p> : <p className="pq theme">{r.kind === 'normal' || r.kind === 'duel' ? `${r.cat}, ${['', 'leicht', 'mittel', 'schwer'][r.d]}` : ROUND[r.kind].name}</p>}
       {(isSingle(r.kind) || r.kind === 'geier') && <h2>Weiß {nameOf(v, r.who[0])} das?</h2>}
       {r.kind === 'bluff' && <><h2>Was ist die Wahrheit?</h2><p className="hint">Wer sie findet, bekommt Quote {q1(2.5)}. Deine eigene Lüge fehlt in der Liste.</p></>}
       {r.kind === 'near' && <><h2>Wer ist am nächsten dran?</h2><p className="hint">Du selbst zählst bei deiner Wette nicht mit.</p></>}
@@ -429,13 +455,109 @@ function BidForm({ v, me, ask }: { v: V; me: View['players'][0]; ask: Ask }) {
   const [amt, set] = useState(0)
   return (
     <>
-      <p className="pq">{v.r.cat}, {['', 'leicht', 'mittel', 'schwer'][v.r.d]}</p>
+      <p className="pq theme">{v.r.cat}, {['', 'leicht', 'mittel', 'schwer'][v.r.d]}</p>
       <h2>Wie viel bietest du?</h2>
       <p className="hint">Das höchste Gebot bekommt die Frage. Richtig bringt <b>{fmt(v.r.prize)}</b> Chips, falsch kostet dein Gebot.</p>
       <Stake amt={amt} set={set} me={me} />
       <Loan me={me} ask={ask} />
       <button className="go" disabled={amt < 10} onClick={() => ask({ t: 'bid', amt })}>Verdeckt bieten</button>
       <button className="ghost wide" onClick={() => ask({ t: 'bid', amt: 0 })}>Nicht mitbieten</button>
+    </>
+  )
+}
+
+/** Letzte Frage: geheimer Einsatz auf sich selbst, alles ist erlaubt */
+function FinalForm({ v, me, ask }: { v: V; me: View['players'][0]; ask: Ask }) {
+  const [amt, set] = useState(0)
+  return (
+    <>
+      <p className="pq theme">{v.r.cat}, {['', 'leicht', 'mittel', 'schwer'][v.r.d]}</p>
+      <h2>Wie viel setzt du auf dich?</h2>
+      <p className="hint">Richtig bringt dir den Einsatz dazu, falsch kostet ihn. Es gibt drei Antworten zur Auswahl.</p>
+      <Stake amt={amt} set={set} me={me} />
+      <Loan me={me} ask={ask} />
+      <button className="go" disabled={amt < 10} onClick={() => ask({ t: 'bid', amt })}>Verdeckt setzen</button>
+      <button className="ghost wide" onClick={() => ask({ t: 'bid', amt: 0 })}>Nichts riskieren</button>
+    </>
+  )
+}
+
+/** Der Letzte schickt den Barkeeper zu jemandem, der Trinkgeld zahlen muss. */
+function Bar({ v, ask }: { v: View; ask: Ask }) {
+  const b = v.bar!, mine = b.by === v.you
+  if (v.phase === 'tresen') return mine
+    ? <><h2>Wer soll Trinkgeld zahlen?</h2><p className="hint">Er zahlt ein Fünftel seiner Chips, und du bekommst alles.</p><div className="list grid">{v.players.filter((p) => b.targets.includes(p.id)).map((p) => <button key={p.id} onClick={() => ask({ t: 'bar', pid: p.id })}><Avatar p={p} /><span><b>{p.name}</b>{fmt(p.chips)} Chips</span></button>)}</div></>
+    : <Wait t={`${nameOf(v, b.by)} ruft den Barkeeper`} p="Gleich muss jemand Trinkgeld zahlen." />
+  const me = b.at === v.you
+  return <Late ms={3700}><Wait t={me ? `${fmt(b.amt)} Chips Trinkgeld, bitte!` : mine ? `${fmt(b.amt)} Chips für dich` : `${nameOf(v, b.at)} muss zahlen`} p={me ? `Das Geld geht an ${nameOf(v, b.by)}.` : mine ? `${nameOf(v, b.at)} zahlt.` : undefined} bird={v.players.find((p) => p.id === b.at)?.color} /></Late>
+}
+
+// ---------- Casino ----------
+const OUTER = ['low', 'even', 'red', 'black', 'odd', 'high']
+function Table({ v, me, ask }: { v: View; me: View['players'][0]; ask: Ask }) {
+  const c = v.casino!
+  if (v.phase === 'roulette') return c.mine ? <Wait t="Deine Chips liegen" p="Sobald alle gesetzt haben, rollt die Kugel." /> : <Plan v={v} ask={ask} />
+  if (v.phase === 'kugel') return <Wait t="Die Kugel rollt" p="Schau auf den Fernseher und drück dir die Daumen." />
+  if (v.phase === 'einsatz') return c.mine ? <Wait t={`${fmt(c.mine.bj)} Chips gesetzt`} p="Gleich gibt es Karten." /> : <Ante v={v} me={me} ask={ask} />
+  if (v.phase === 'karten') return <Cards v={v} ask={ask} />
+  if (v.phase === 'haus') return <><Hand cards={c.hand ?? []} /><Wait t={c.hand && handValue(c.hand) > 21 ? 'Leider zu viel' : 'Die Bank ist dran'} p="Schau auf den Fernseher." /></>
+  return <div className="wait"><h2 className={'huge num ' + (c.out! > 0 ? 'plus' : c.out! < 0 ? 'minus' : '')}>{c.out === null ? 'Nichts passiert' : signed(c.out)}</h2><p>{c.game === 'roulette' ? `Gefallen ist die ${c.n}.` : c.hand ? `Du hattest ${handValue(c.hand)}, die Bank ${handValue(c.bank)}.` : ''}</p></div>
+}
+/** Tischplan hochkant: links die Außenfelder, rechts die Zahlen */
+function Plan({ v, ask }: { v: View; ask: Ask }) {
+  const c = v.casino!
+  const [chip, setChip] = useState(10)
+  const [laid, setLaid] = useState<[string, number][]>([])
+  const bets: Record<string, number> = {}
+  for (const [f, n] of laid) bets[f] = (bets[f] ?? 0) + n
+  const sum = laid.reduce((a, [, n]) => a + n, 0)
+  const put = (f: string) => {
+    const n = Math.min(chip, c.max - sum, /^n\d/.test(f) ? NUMBER_MAX - (bets[f] ?? 0) : Infinity)
+    if (n <= 0) return navigator.vibrate?.([30, 30, 30])
+    navigator.vibrate?.(10)
+    setLaid([...laid, [f, n]])
+  }
+  const cell = (f: string, style: React.CSSProperties, cls = '') => <button key={f} className={'cell ' + cls} style={style} onClick={() => put(f)} aria-label={`${FIELDS[f].text}${bets[f] ? `, ${bets[f]} Chips` : ''}`}><span>{FIELDS[f].text}</span>{bets[f] > 0 && <b className="num">{bets[f]}</b>}</button>
+  return (
+    <>
+      <div className="sum"><b className="num">{fmt(sum)}</b><span>{c.free ? 'Das Haus spendiert dir 50 Chips' : `von höchstens ${fmt(c.max)} Chips`}</span><button disabled={!laid.length} onClick={() => setLaid(laid.slice(0, -1))}>Zurück</button></div>
+      <div className="plan">
+        {cell('n0', { gridArea: '1 / 3 / 2 / 6' }, 'green')}
+        {Array.from({ length: 36 }, (_, i) => cell('n' + (i + 1), { gridArea: `${2 + Math.floor(i / 3)} / ${3 + (i % 3)}` }, colorOf(i + 1)))}
+        {[1, 2, 3].map((d) => cell('d' + d, { gridArea: `${(d - 1) * 4 + 2} / 2 / span 4` }, 'up'))}
+        {OUTER.map((f, i) => cell(f, { gridArea: `${i * 2 + 2} / 1 / span 2` }, 'up ' + (f === 'red' || f === 'black' ? f : '')))}
+      </div>
+      <div className="tokens three">{([[10, '#8a8577'], [50, '#c8553d'], [100, '#1f6b4a']] as const).map(([n, col]) => <button key={n} className={chip === n ? 'on' : ''} aria-pressed={chip === n} onClick={() => setChip(n)} aria-label={`Chip ${n}`}><Chip color={col} /><b>{n}</b></button>)}</div>
+      <button className="go" disabled={sum < TABLE_MIN} onClick={() => ask({ t: 'table', bets })}>{sum < TABLE_MIN ? `Mindestens ${TABLE_MIN} Chips legen` : 'Fertig'}</button>
+      <p className="hint">Auf eine einzelne Zahl gehen höchstens {NUMBER_MAX} Chips.</p>
+    </>
+  )
+}
+function Ante({ v, me, ask }: { v: View; me: View['players'][0]; ask: Ask }) {
+  const c = v.casino!
+  const [amt, set] = useState(TABLE_MIN)
+  return (
+    <>
+      <h2>Dein Einsatz gegen die Bank</h2>
+      <p className="hint">{c.free ? 'Du bist knapp bei Kasse, darum spendiert dir das Haus 50 Chips.' : `Mindestens ${TABLE_MIN}, höchstens ${fmt(c.max)} Chips.`}</p>
+      <Stake amt={amt} set={set} me={me} min={TABLE_MIN} cap={c.max} />
+      <button className="go" onClick={() => ask({ t: 'table', bets: { bj: amt } })}>Karten geben</button>
+    </>
+  )
+}
+const Hand = ({ cards, hidden }: { cards: number[]; hidden?: boolean }) => <div className="hand">{cards.map((x, i) => <motion.span key={i} className={'pcard' + ([1, 2].includes(Math.floor(x / 13) % 4) ? ' red' : '')} initial={{ y: -60, opacity: 0, rotate: -12 }} animate={{ y: 0, opacity: 1, rotate: (i - (cards.length - 1) / 2) * 4 }} transition={{ delay: i < 2 ? i * 0.15 : 0 }}><b>{cardText(x).slice(1)}</b><i>{cardText(x)[0]}</i></motion.span>)}{hidden && <span className="pcard down" />}</div>
+function Cards({ v, ask }: { v: View; ask: Ask }) {
+  const c = v.casino!
+  if (!c.hand) return <Wait t="Schau auf den Fernseher" p="Die anderen spielen gerade gegen die Bank." />
+  const n = handValue(c.hand), done = c.ready.includes(v.you!)
+  return (
+    <>
+      <p className="pq">Die Bank zeigt</p>
+      <div className="small"><Hand cards={c.bank} hidden /></div>
+      <p className="pq">Du hast <b className="num">{n}</b></p>
+      <Hand cards={c.hand} />
+      {done ? <Wait t={isBlackjack(c.hand) ? 'Blackjack!' : n > 21 ? 'Leider zu viel' : n === 21 ? 'Genau 21!' : `Du bleibst bei ${n}`} p="Warte auf die anderen." />
+        : <div className="two"><button className="yes" onClick={() => ask({ t: 'hit' })}>Noch eine</button><button className="nope" onClick={() => ask({ t: 'stand' })}>Stehen bleiben</button></div>}
     </>
   )
 }
@@ -463,21 +585,20 @@ function FiveForm({ v, ask }: { v: V; ask: Ask }) {
 
 function AnswerForm({ v, ask }: { v: V; ask: Ask }) {
   const [t, setT] = useState('')
-  const { opts, tol, q, kind, count, drink } = v.r
-  const hard = kind === 'schnaps' && drink > 1
+  const { opts, tol, q, kind, count } = v.r
   const near = kind === 'near'
   const fast = v.phase === 'blitz'
   if (opts)
     return (
       <>
-        <p className={'pq strong' + (hard ? ' upside' : '')}>{q}</p>
-        <div className={'abcd n' + opts.length}>{opts.map((o, i) => <button key={o} onClick={() => ask({ t: 'answer', text: o, n: count })}>{opts.length > 2 && <i>{LETTERS[i]}</i>}<b>{hard ? drunk(o) : o}</b></button>)}</div>
+        <p className="pq strong">{q}</p>
+        <div className={'abcd n' + opts.length}>{opts.map((o, i) => <button key={o} onClick={() => ask({ t: 'answer', text: o, n: count })}>{opts.length > 2 && <i>{LETTERS[i]}</i>}<b>{o}</b></button>)}</div>
         {fast ? <p className={'hint ' + (v.r.last ? (v.r.last.ok ? 'plus' : 'minus') : '')}>{v.r.points === 1 ? '1 Punkt' : `${v.r.points} Punkte`}{v.r.last && (v.r.last.ok ? ', richtig!' : `, richtig war ${v.r.last.right}`)}</p> : <p className="hint">Einmal tippen, dann gilt’s.</p>}
       </>
     )
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (t.trim()) ask({ t: 'answer', text: t }) }}>
-      <p className={'pq strong' + (hard ? ' upside' : '')}>{q}</p>
+      <p className="pq strong">{q}</p>
       <input className="field" autoFocus value={t} maxLength={60} onChange={(e) => setT(e.target.value)} placeholder={tol === null && !near ? 'Deine Antwort' : 'Deine Schätzung'} inputMode={tol === null && !near ? 'text' : 'decimal'} autoComplete="off" autoCorrect="off" enterKeyHint="send" aria-label="Deine Antwort" />
       <button className="go" disabled={!t.trim()}>Antworten</button>
       <p className="hint">{near ? `Wer am nächsten dran ist, holt ${fmt(nearPot(v.players.length))} Chips. Genau getroffen zählt doppelt.` : tol === null ? 'Kleine Tippfehler sind egal.' : `Bis ${fmt(tol)} daneben zählt noch.`}</p>

@@ -1,0 +1,330 @@
+import { describe, expect, it } from 'vitest'
+import { acceptMiss, act, advance, rangeOf, SPECIALS, type Kind, check, solves, debt, flip, join, loanCost, mergeStats, newState, P, profit, quotesFor, start, tick, viewFor, type State } from './engine'
+import { botStep } from './bots'
+import { findIn, LISTS } from './lists'
+import { CATS, options, QUESTIONS, quick } from './questions'
+
+const seeded = (n: number) => () => ((n = (n * 1664525 + 1013904223) >>> 0) / 2 ** 32)
+function game(n: number, seed = 1): [State, () => number] {
+  const s = newState()
+  const rng = seeded(seed)
+  for (let i = 0; i < n; i++) join(s, 'p' + i, 'Name' + i, '')
+  start(s, 0, rng)
+  return [s, rng]
+}
+/** Vorspulen bis zu einer normalen Runde ohne Sonderregel. */
+function normal(n = 4): [State, () => number] {
+  for (let seed = 1; ; seed++) {
+    const [s, rng] = game(n, seed)
+    if (s.r!.kind === 'normal' && s.r!.mod === 'none') return [s, rng]
+  }
+}
+
+describe('Fragen', () => {
+  it('sind vollständig und ihre eigene Antwort wird erkannt', () => {
+    for (const q of QUESTIONS) {
+      expect([1, 2, 3], q.q).toContain(q.d)
+      expect(q.a[0], q.q).toBeTruthy()
+      for (const a of q.opts ? [q.a[0]] : q.a) expect(solves(a, q), q.q + ' → ' + a).toBe(true)
+      // Schweres nie ohne Auswahl
+      if (!q.opts && q.tol === undefined) expect(q.d, q.q).toBeLessThan(3)
+      expect(CATS[q.c], q.c).toBeTruthy()
+      if (q.alt) { expect(new Set(options(quick(q))).size, q.q).toBe(4); for (const o of q.alt) expect(solves(o, q), q.q + ' → ' + o).toBe(false) }
+      if (q.opts) {
+        expect([1, 3], q.q).toContain(q.opts.length)
+        expect(new Set(options(q)!).size, q.q).toBe(q.opts.length + 1)
+        for (const o of q.opts) { expect(solves(o, q), q.q + ' → ' + o).toBe(false); expect(q.a.some((a) => a.toLowerCase() === o.toLowerCase()), q.q + ' → ' + o).toBe(false) }
+      }
+      if (q.tol !== undefined) expect(Number(q.a[0]) > q.tol && q.tol > 0, q.q).toBe(true)
+    }
+    expect(new Set(QUESTIONS.map((q) => q.q)).size).toBe(QUESTIONS.length)
+  })
+  it('Listen für „Nenne fünf“ sind eindeutig und finden jede Schreibweise', () => {
+    for (const l of LISTS) {
+      expect(CATS[l.c], l.q).toBeTruthy()
+      expect([1, 2, 3], l.q).toContain(l.d)
+      expect(l.a.length, l.q).toBeGreaterThanOrEqual(5)
+      l.a.forEach((x, i) => x.forEach((y) => expect(l.a[findIn(l, y)]?.[0], `${l.q} → ${y}`).toBe(l.a[i][0])))
+      expect(findIn(l, 'Bananenbrot'), l.q).toBe(-1)
+    }
+    expect(new Set(LISTS.map((l) => l.q)).size).toBe(LISTS.length)
+    const by = (x: string) => LISTS.find((l) => l.q.includes(x))!
+    expect(findIn(by('Präsidenten der USA'), 'Obama')).toBeGreaterThan(-1)
+    expect(findIn(by('WM-Kader von 2014'), 'schweinsteigr')).toBeGreaterThan(-1)
+    expect(findIn(by('Bundesstaaten'), 'Mexico')).toBe(-1)
+  })
+  it('verzeiht Tippfehler, aber keine falschen Zahlen', () => {
+    expect(check('canbera', ['Canberra'])).toBe(true)
+    expect(check('Der Rhein', ['Rhein'])).toBe(true)
+    expect(check('zwölf', ['12'])).toBe(true)
+    expect(check('12 Stück', ['12'])).toBe(true)
+    expect(check('5', ['6'])).toBe(false)
+    expect(check('1945', ['1914'])).toBe(false)
+    expect(check('60', ['6'])).toBe(false)
+    expect(check('Rom', ['Rot'])).toBe(false)
+    expect(check('', ['Rot'])).toBe(false)
+  })
+})
+
+describe('Wetten', () => {
+  it('zahlt erst nach der Auflösung aus und verrät vorher nichts', () => {
+    const [s, rng] = normal()
+    const who = s.r!.who[0]
+    const others = s.players.map((p) => p.id).filter((i) => i !== who)
+    advance(s, 0, rng)
+    expect(s.phase).toBe('stake')
+    expect(viewFor(s, others[0], 0).r!.q).toBeNull()
+    act(s, who, { t: 'selfStake', amt: 100 }, 0, rng)
+    expect(s.phase).toBe('quote')
+    advance(s, 0, rng)
+    expect(s.phase).toBe('bet')
+    act(s, others[0], { t: 'bet', on: who, side: 'yes', amt: 377 }, 0, rng)
+    for (const id of [who, others[1]]) expect(JSON.stringify(viewFor(s, id, 0))).not.toContain('377')
+    expect(P(s, others[0]).chips).toBe(1000)
+    act(s, others[1], { t: 'bet', on: who, side: 'no', amt: 200 }, 0, rng)
+    act(s, others[2], { t: 'pass' }, 0, rng)
+    expect(s.phase).toBe('lift')
+    advance(s, 0, rng)
+    expect(s.phase).toBe('answer')
+    const quotes = s.r!.quotes[who]
+    act(s, who, { t: 'answer', text: QUESTIONS[s.r!.q].a[0] }, 0, rng)
+    advance(s, 0, rng)
+    expect(P(s, others[0]).chips).toBe(1000 + profit(377, quotes.yes - 1, 1000))
+    expect(P(s, others[1]).chips).toBe(800)
+    expect(P(s, others[2]).chips).toBe(1000)
+    expect(P(s, who).chips).toBeGreaterThan(1000)
+  })
+  it('lässt niemanden auf sich selbst schlecht wetten oder mehr setzen als er hat', () => {
+    const [s, rng] = normal()
+    const who = s.r!.who[0]
+    const o = s.players.find((p) => p.id !== who)!.id
+    for (let i = 0; i < 3; i++) advance(s, 0, rng)
+    expect(act(s, who, { t: 'bet', on: who, side: 'no', amt: 100 }, 0, rng)).toBe(false)
+    expect(act(s, o, { t: 'bet', on: who, side: 'no', amt: 1001 }, 0, rng)).toBe(false)
+    expect(act(s, o, { t: 'bet', on: who, side: 'no', amt: -50 }, 0, rng)).toBe(false)
+  })
+  it('deckelt All-in beim doppelten Einsatz', () => {
+    expect(profit(1000, 4, 1000)).toBe(2000)
+    expect(profit(100, 4, 1000)).toBe(400)
+    expect(profit(100, 1, 1000, true)).toBe(200)
+  })
+  it('Einspruch dreht das Urteil', () => {
+    const [s, rng] = normal()
+    const who = s.r!.who[0]
+    for (let i = 0; i < 5; i++) advance(s, 0, rng)
+    act(s, who, { t: 'answer', text: 'quatsch' }, 0, rng)
+    expect(s.r!.ok[who]).toBe(false)
+    const o = s.players.map((p) => p.id).filter((i) => i !== who)
+    act(s, o[0], { t: 'override' }, 0, rng)
+    expect(s.r!.ok[who]).toBe(false)
+    act(s, o[1], { t: 'override' }, 0, rng)
+    expect(s.r!.ok[who]).toBe(true)
+    flip(s, who, 0)
+    expect(s.r!.ok[who]).toBe(false)
+  })
+})
+
+describe('Kredit und Quoten', () => {
+  it('kostet 150, danach 200', () => {
+    expect([loanCost(0), loanCost(1), loanCost(2)]).toEqual([150, 200, 200])
+    const [s, rng] = normal()
+    const p = s.players[0]
+    expect(act(s, p.id, { t: 'loan' }, 0, rng)).toBe(false)
+    p.chips = 0
+    act(s, p.id, { t: 'loan' }, 0, rng)
+    expect([p.chips, debt(p)]).toEqual([100, 150])
+  })
+  it('Quoten ändern sich erst nach dem Abend', () => {
+    const [s] = normal()
+    const q = QUESTIONS.find((x) => x.c === 'erde' && x.d === 2)!
+    const before = quotesFor(s, 'p0', q, 'none')
+    for (let i = 0; i < 6; i++) s.log.push({ name: 'Name0', cat: 'erde', d: 2, ok: false })
+    expect(quotesFor(s, 'p0', q, 'none')).toEqual(before)
+    s.stats = mergeStats(s)
+    expect(quotesFor(s, 'p0', q, 'none').yes).toBeGreaterThan(before.yes)
+    const st = quotesFor(s, 'p0', q, 'sturz')
+    const no = quotesFor(s, 'p0', q, 'none')
+    expect([st.yes, st.no]).toEqual([no.no, no.yes])
+  })
+})
+
+/** Partie, in der nur eine Spezialrunde vorkommt, vorgespult bis zu deren Titel. */
+function special(kind: Kind, n = 4, seed = 3): [State, () => number] {
+  const s = newState()
+  s.settings.off = SPECIALS.map(([k]) => k).filter((k) => k !== kind)
+  const rng = seeded(seed)
+  for (let i = 0; i < n; i++) join(s, 'p' + i, 'Name' + i, '')
+  start(s, 0, rng)
+  for (let i = 0; s.r!.kind !== kind && i < 500; i++) advance(s, 0, rng)
+  expect(s.r!.kind).toBe(kind)
+  s.players.forEach((p) => (p.chips = 1000))
+  return [s, rng]
+}
+const until = (s: State, rng: () => number, phase: string) => { for (let i = 0; s.phase !== phase && i < 20; i++) advance(s, 0, rng); expect(s.phase).toBe(phase) }
+const got = (s: State, id: string) => s.r!.pays.filter((p) => p.pid === id).reduce((a, b) => a + b.delta, 0)
+
+describe('Spezialrunden', () => {
+  it('Bluff: Wahrheit zahlt, Lügner kassiert, eigene Lüge ist tabu und nichts sickert durch', () => {
+    const [s, rng] = special('bluff')
+    until(s, rng, 'lie')
+    act(s, 'p0', { t: 'lie', text: QUESTIONS[s.r!.q].a[0] }, 0, rng)
+    expect(s.r!.lies.p0).toBeUndefined()
+    expect(viewFor(s, 'p0', 0).r!.nope).toBe(true)
+    for (const [i, x] of ['Quarkbällchen', 'Zitteraal', 'quarkbällchen', 'Kellertreppe'].entries()) act(s, 'p' + i, { t: 'lie', text: x }, 0, rng)
+    expect(s.phase).toBe('bet')
+    const lie = s.r!.list.find((x) => x.by.includes('p0'))!
+    const truth = s.r!.list.find((x) => x.ok)!
+    expect(lie.by).toEqual(['p0', 'p2'])
+    expect(JSON.stringify(viewFor(s, 'p1', 0).r!.list)).not.toContain('by')
+    expect(act(s, 'p0', { t: 'bet', on: lie.id, side: 'yes', amt: 100 }, 0, rng)).toBe(false)
+    act(s, 'p0', { t: 'bet', on: truth.id, side: 'yes', amt: 100 }, 0, rng)
+    act(s, 'p1', { t: 'bet', on: lie.id, side: 'yes', amt: 100 }, 0, rng)
+    act(s, 'p3', { t: 'bet', on: lie.id, side: 'yes', amt: 100 }, 0, rng)
+    act(s, 'p2', { t: 'pass' }, 0, rng)
+    until(s, rng, 'payout')
+    expect(['p0', 'p1', 'p2', 'p3'].map((i) => got(s, i))).toEqual([350, -100, 200, -100])
+  })
+  it('Pleitegeier: der Führende verliert seine Beute nur an die, die es wissen', () => {
+    for (const ok of [true, false]) {
+      const [s, rng] = special('geier')
+      const id = s.r!.who[0]
+      s.r!.price = 300
+      until(s, rng, 'answer')
+      const o = s.players.map((p) => p.id).filter((i) => i !== id)
+      const right = QUESTIONS[s.r!.q].a[0]
+      act(s, id, { t: 'answer', text: ok ? right : 'xx' }, 0, rng)
+      act(s, o[0], { t: 'answer', text: right }, 0, rng)
+      act(s, o[1], { t: 'answer', text: right }, 0, rng)
+      act(s, o[2], { t: 'answer', text: 'xx' }, 0, rng)
+      until(s, rng, 'payout')
+      expect([id, ...o].map((i) => got(s, i))).toEqual(ok ? [300, 0, 0, 0] : [-300, 150, 150, 0])
+    }
+  })
+  it('Auktion: höchstes Gebot gewinnt und bleibt bis zum Zuschlag geheim', () => {
+    const [s, rng] = special('auktion')
+    until(s, rng, 'bid')
+    expect(act(s, 'p0', { t: 'bid', amt: 1001 }, 0, rng)).toBe(false)
+    act(s, 'p0', { t: 'bid', amt: 377 }, 0, rng)
+    expect(JSON.stringify(viewFor(s, 'p1', 0))).not.toContain('377')
+    expect(viewFor(s, 'p1', 0).r!.q).toBeNull()
+    act(s, 'p1', { t: 'bid', amt: 200 }, 0, rng)
+    act(s, 'p2', { t: 'bid', amt: 0 }, 0, rng)
+    act(s, 'p3', { t: 'bid', amt: 50 }, 0, rng)
+    expect([s.phase, s.r!.who[0], s.r!.price]).toEqual(['sold', 'p0', 377])
+    until(s, rng, 'answer')
+    act(s, 'p0', { t: 'answer', text: 'xx' }, 0, rng)
+    until(s, rng, 'payout')
+    expect(P(s, 'p0').chips).toBe(623)
+  })
+  it('Schätzduell: die eigene Schätzung beeinflusst die eigene Wette nicht', () => {
+    for (const mine of [0, 1]) {
+      const [s, rng] = special('near')
+      until(s, rng, 'answer')
+      const x = Number(QUESTIONS[s.r!.q].a[0])
+      act(s, 'p0', { t: 'answer', text: mine ? String(x) : '999999999' }, 0, rng)
+      for (const [i, k] of [1, 2, 3].entries()) act(s, 'p' + (i + 1), { t: 'answer', text: String(x + k) }, 0, rng)
+      expect(s.phase).toBe('bet')
+      act(s, 'p0', { t: 'bet', on: 'p1', side: 'yes', amt: 100 }, 0, rng)
+      until(s, rng, 'payout')
+      expect(got(s, 'p0')).toBe(200 + (mine ? 400 : 0))
+      expect(got(s, 'p1')).toBe(mine ? 0 : 200)
+    }
+  })
+  it('60 Sekunden: zählt Punkte, Fehler kosten, Doppeltipp zählt nicht', () => {
+    const [s, rng] = special('blitz')
+    const id = s.r!.who[0]
+    const o = s.players.find((p) => p.id !== id)!.id
+    until(s, rng, 'bet')
+    expect(viewFor(s, o, 0).r!.q).toBeNull()
+    act(s, o, { t: 'bet', on: 'b1', side: 'yes', amt: 100 }, 0, rng)
+    until(s, rng, 'blitz')
+    const tap = (ok: boolean) => act(s, id, { t: 'answer', text: ok ? QUESTIONS[s.r!.q].a[0] : quick(QUESTIONS[s.r!.q]).opts![0], n: s.r!.count }, 0, rng)
+    expect(tap(false)).toBe(true)
+    expect(s.r!.points).toBe(0)
+    for (const ok of [true, true, true, true, false]) tap(ok)
+    expect(act(s, id, { t: 'answer', text: QUESTIONS[s.r!.q].a[0], n: s.r!.count - 1 }, 0, rng)).toBe(false)
+    expect(s.r!.points).toBe(3)
+    until(s, rng, 'payout')
+    expect([got(s, id), got(s, o)]).toEqual([150, 130])
+    expect([0, 2, 3, 8, 9, 40].map(rangeOf)).toEqual(['b0', 'b0', 'b1', 'b2', 'b3', 'b3'])
+  })
+  it('Nenne fünf: Treffer zählen, Doppeltes kostet nichts, nach drei Fehlern ist Schluss, Einspruch hilft', () => {
+    const [s, rng] = special('liste')
+    const id = s.r!.who[0]
+    const [o, o2] = s.players.map((p) => p.id).filter((i) => i !== id)
+    until(s, rng, 'bet')
+    expect(viewFor(s, o, 0).r!.q).toBe(LISTS[s.r!.li].q)
+    expect(act(s, id, { t: 'bet', on: 'n0', side: 'yes', amt: 100 }, 0, rng)).toBe(false)
+    act(s, o, { t: 'bet', on: 'n1', side: 'yes', amt: 100 }, 0, rng)
+    const quote = s.r!.quotes.n1.yes
+    until(s, rng, 'liste')
+    const say = (text: string) => act(s, id, { t: 'answer', text, n: s.r!.count }, 0, rng)
+    const a = LISTS[s.r!.li].a
+    say(a[0][0]); say(a[0][0]); say('Bananenbrot'); say('Bananenbrot'); say(a[1][0])
+    expect([s.r!.found.length, s.r!.miss.length]).toEqual([2, 1])
+    say('Quarkbällchen'); say('Kellertreppe')
+    expect(s.phase).toBe('reveal')
+    act(s, o, { t: 'override' }, 0, rng)
+    act(s, o2, { t: 'override' }, 0, rng)
+    expect([s.phase, s.r!.found.length, s.r!.miss.length]).toEqual(['liste', 3, 2])
+    acceptMiss(s, 0, rng)
+    expect(s.r!.found.length).toBe(3)
+    until(s, rng, 'payout')
+    expect(got(s, id)).toBe(3 * { 1: 50, 2: 80, 3: 120 }[LISTS[s.r!.li].d]!)
+    expect(got(s, o)).toBe(profit(100, quote - 1, 1000))
+  })
+  it('Wer von uns: die meisten Stimmen gewinnen, Stimmen bleiben geheim', () => {
+    const [s, rng] = special('wer')
+    until(s, rng, 'poll')
+    for (const [i, v] of [1, 1, 3, 1].entries()) act(s, 'p' + i, { t: 'poll', pid: 'p' + v }, 0, rng)
+    expect(s.phase).toBe('bet')
+    expect(JSON.stringify(viewFor(s, 'p0', 0))).not.toContain('"polled":"p3"')
+    act(s, 'p0', { t: 'bet', on: 'p1', side: 'yes', amt: 100 }, 0, rng)
+    act(s, 'p2', { t: 'bet', on: 'p3', side: 'yes', amt: 100 }, 0, rng)
+    until(s, rng, 'payout')
+    expect(got(s, 'p0')).toBeGreaterThan(0)
+    expect([got(s, 'p1'), got(s, 'p2')]).toEqual([100, -100])
+  })
+  it('Schweres gibt es nur mit Auswahl, Schätzen nur im Schätzduell', () => {
+    for (let seed = 1; seed < 25; seed++) {
+      const [s, rng] = game(6, seed)
+      for (let i = 0; s.phase !== 'final' && i < 5000; i++) {
+        const q = QUESTIONS[s.r?.q ?? 0]
+        if (s.r && s.phase === 'answer') expect(!!q.opts || (s.r.kind === 'near' ? q.tol !== undefined : q.d < 3 && q.tol === undefined), s.r.kind + ': ' + q.q).toBe(true)
+        if (s.r?.kind === 'dumm' && s.phase === 'say') expect(q.d === 1 && !q.opts, q.q).toBe(true)
+        advance(s, 0, rng)
+      }
+    }
+  })
+  it('lange Partie zeigt jede Spezialrunde einmal und „Nenne fünf“ viermal', () => {
+    const s = newState({}, [], { length: 4, off: [], passes: 3, lives: 2 })
+    for (let i = 0; i < 6; i++) join(s, 'p' + i, 'Name' + i, '')
+    start(s, 0, seeded(5))
+    expect(s.plan.map((x) => x.kind).filter((k) => k !== 'normal').sort()).toEqual([...SPECIALS.map(([k]) => k), 'liste', 'liste', 'liste'].sort())
+  })
+})
+
+describe('Ganze Partien', () => {
+  it('laufen mit 2 bis 10 Spielern immer bis zum Ende', () => {
+    const mins: Record<number, number[]> = {}
+    for (let n = 2; n <= 10; n++) for (let seed = 1; seed <= 12; seed++) {
+      const [s, rng] = game(n, seed)
+      const ids = s.players.map((p) => p.id)
+      let now = 0
+      for (; s.phase !== 'final' && now < 4 * 3600e3; now += 1000) {
+        tick(s, now, rng)
+        botStep(s, ids, now, rng, 0.12)
+        for (const p of s.players) expect(Number.isInteger(p.chips) && (p.chips >= 0 || p.loans.length > 0), `${n}/${seed} ${s.phase} ${p.chips}`).toBe(true)
+      }
+      expect(s.phase, `${n}/${seed}`).toBe('final')
+      ;(mins[n] ??= []).push(now / 60000)
+    }
+    if (process.env.ZEIT) for (const n in mins) console.error(n, 'Spieler: Ø', Math.round(mins[n].reduce((a, b) => a + b) / mins[n].length), 'min, max', Math.round(Math.max(...mins[n])))
+  }, 60000)
+  it('laufen auch, wenn niemand etwas drückt', () => {
+    const [s, rng] = game(4)
+    let i = 0
+    for (; s.phase !== 'final' && i < 5000; i++) advance(s, i, rng)
+    expect(s.phase).toBe('final')
+  })
+})

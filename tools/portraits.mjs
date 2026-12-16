@@ -1,0 +1,12 @@
+import { createRequire } from 'module'
+import { writeFileSync } from 'fs'
+// Playwright wird aus dem Sound-Clash-Projekt mitbenutzt
+const { chromium } = createRequire(process.env.HOME + '/sound-clash/')('@playwright/test')
+const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu'] })
+const p = await b.newPage()
+await p.goto('http://localhost:5185/?join=XXXX&net=local')
+for (let i = 0; i < 10; i++) {
+  const url = await p.evaluate(async (k) => (await import('/tools/portraits.ts')).portrait(k), i)
+  writeFileSync(new URL(`../src/birds/${i}.webp`, import.meta.url), Buffer.from(url.split(',')[1], 'base64'))
+}
+await b.close()

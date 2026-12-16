@@ -1,4 +1,4 @@
-import { act, answering, bettors, dummTurn, targets, teamOf, type Msg, type State } from './engine'
+import { act, bombOf, answering, bettors, dummTurn, targets, teamOf, type Msg, type State } from './engine'
 import { LISTS } from './lists'
 import { options, QUESTIONS, quick } from './questions'
 
@@ -48,6 +48,11 @@ export function botMove(s: State, pid: string, rng: () => number): Msg | null {
       return !r.votes[pid] && c.length ? { t: 'vote', pid: c[Math.floor(rng() * c.length)] } : null
     }
     case 'aim': { const o = s.players.filter((p) => p.id !== pid); return s.gun?.by === pid ? { t: 'shoot', pid: o[Math.floor(rng() * o.length)].id } : null }
+    case 'heiss': {
+      if (s.nade?.at !== pid) return null
+      const a = bombOf(s).a
+      return { t: 'answer', text: rng() < 0.75 ? a[Math.floor(rng() * a.length)][0] : 'Quatschwort' }
+    }
     case 'order': return r.who[0] === pid ? { t: 'order', n: Math.floor(rng() * 3) } : null
     case 'double': return r.who[0] === pid ? { t: 'double', yes: rng() < 0.5 } : null
   }

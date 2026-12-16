@@ -91,7 +91,7 @@ export function Phone({ code }: { code: string }) {
   if (view.waits) return <div className="ph pub"><Backdrop /><div className="wait"><h2>Platz ist frei</h2><p>Die Runde läuft noch. Ab der nächsten bist du dabei.</p></div></div>
   if (!view.you) return <JoinForm err={err} onJoin={(n, p) => { put('name', n); put('photo', p); setErr(''); hello(n, p) }} />
   const me = view.players.find((p) => p.id === view.you)!
-  const key = [view.phase, view.round, view.r?.turn, view.r?.buzzed, view.r?.score.A, view.r?.score.B, view.phase === 'blitz' && view.r?.count].join()
+  const key = [view.phase === 'heiss' ? 'granate' : view.phase, view.round, view.r?.turn, view.r?.buzzed, view.r?.score.A, view.r?.score.B, view.phase === 'blitz' && view.r?.count].join()
   return (
     <div className={'ph' + (view.phase === 'lobby' ? ' pub' : '')}>
       <Backdrop />
@@ -221,6 +221,8 @@ function Panel({ v, me, ask }: { v: View; me: View['players'][0]; ask: Ask }) {
     ? <><h2>Dreimal richtig! Auf wen schießt du?</h2><p className="hint">Wer getroffen wird, verliert {LOOT} Chips an dich.</p><div className="list grid">{v.players.filter((p) => p.id !== v.you).map((p) => <button key={p.id} onClick={() => ask({ t: 'shoot', pid: p.id })}><Avatar p={p} /><span><b>{p.name}</b>{fmt(p.chips)} Chips</span></button>)}</div></>
     : <Wait t="Kopf einziehen!" p={`${nameOf(v, v.gun.by)} hat die Flinte geladen.`} />
   if (v.phase === 'shot' && v.gun) return <Shot v={v} />
+  if (v.nade && v.phase === 'boom') return <Boom v={v} />
+  if (v.nade && (v.phase === 'granate' || v.phase === 'heiss')) return <Nade v={v} ask={ask} />
   if (!v.r) return null
   const w = v as V
   const r = w.r
@@ -293,11 +295,45 @@ function Panel({ v, me, ask }: { v: View; me: View['players'][0]; ask: Ask }) {
 /** Knall erst zeigen, wenn es am Fernseher knallt */
 function Shot({ v }: { v: View }) {
   const g = v.gun!, me = g.at === v.you
+  const ms = g.by === SHERIFF ? 4500 : 2100
   useEffect(() => {
-    const t = setTimeout(() => me && navigator.vibrate?.([250, 60, 120]), 2100)
+    const t = setTimeout(() => me && navigator.vibrate?.([250, 60, 120]), ms)
     return () => clearTimeout(t)
-  }, [me])
-  return <Late ms={2100}><Wait t={me ? 'Peng! Du bist getroffen' : g.by === v.you ? 'Volltreffer!' : `${nameOf(v, g.at)} ist getroffen`} p={g.by === SHERIFF ? (me ? `Der Sheriff kassiert ${fmt(g.amt)} Chips von dir.` : 'Der Sheriff hat getroffen.') : me ? `${g.amt} Chips gehen an ${nameOf(v, g.by)}.` : g.by === v.you ? `${g.amt} Chips Beute von ${nameOf(v, g.at)}.` : undefined} bird={v.players.find((p) => p.id === g.at)?.color} /></Late>
+  }, [me, ms])
+  return <Late ms={ms}><Wait t={me ? 'Peng! Du bist getroffen' : g.by === v.you ? 'Volltreffer!' : `${nameOf(v, g.at)} ist getroffen`} p={g.by === SHERIFF ? (me ? `Der Sheriff kassiert ${fmt(g.amt)} Chips von dir.` : 'Der Sheriff hat getroffen.') : me ? `${g.amt} Chips gehen an ${nameOf(v, g.by)}.` : g.by === v.you ? `${g.amt} Chips Beute von ${nameOf(v, g.at)}.` : undefined} bird={v.players.find((p) => p.id === g.at)?.color} /></Late>
+}
+
+/** Zündschnur: läuft ab der Übergabe von allein herunter */
+function Fuse({ ms, paused }: { ms: number; paused: boolean }) {
+  const [d] = useState(ms)
+  return <div className="fuse" aria-hidden><i style={{ animationDuration: d + 'ms', animationPlayState: paused ? 'paused' : 'running' }} /></div>
+}
+/**
+ * Granate: reihum einen Begriff zur Kategorie tippen. Das Feld steht allen die ganze Runde offen,
+ * damit die Tastatur nicht jedes Mal neu aufgeht und man schon vortippen kann.
+ */
+function Nade({ v, ask }: { v: View; ask: Ask }) {
+  const g = v.nade!, hot = v.phase === 'heiss', mine = hot && g.at === v.you, next = hot && g.next === v.you, l = g.last
+  const [t, setT] = useState('')
+  useEffect(() => { if (mine) navigator.vibrate?.([90, 40, 90]) }, [mine])
+  const mark = l && <p className={'said ' + (l.ok ? 'ok' : 'no')} role="status">{l.ok ? `${l.text} zählt` : l.dup ? `${l.text} war schon` : `${l.text} steht nicht auf der Liste`}</p>
+  return (
+    <form className={'nade' + (mine ? ' hot' : '')} onSubmit={(e) => { e.preventDefault(); if (mine && t.trim()) { ask({ t: 'answer', text: t }); setT('') } }}>
+      {hot && <Fuse key={g.at + g.n} ms={v.left ?? 0} paused={v.paused} />}
+      <p className="what">{g.what}</p>
+      <h2>{mine ? 'Du hast die Granate!' : next ? 'Gleich bist du dran' : hot ? `${nameOf(v, g.at)} hat die Granate` : 'Granate!'}</h2>
+      {!hot && <p>Reihum nennt jeder einen Begriff. Wer keinen mehr weiß, fliegt in die Luft.</p>}
+      <input className="field" value={t} maxLength={40} onChange={(e) => setT(e.target.value)} placeholder={mine ? 'Schnell, ein Begriff!' : 'Schon mal vortippen'} autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="send" aria-label="Begriff" />
+      <button className="go" disabled={!mine || !t.trim()} onPointerDown={(e) => e.preventDefault()}>{mine ? 'Weg damit' : 'Noch nicht dran'}</button>
+      {hot && mark}
+      {hot && !mine && l && !l.ok && !l.dup && <button type="button" className="ghost wide" disabled={g.voted} onPointerDown={(e) => e.preventDefault()} onClick={() => ask({ t: 'override' })}>{g.voted ? 'Du lässt es gelten' : `${l.text} zählt doch`}</button>}
+    </form>
+  )
+}
+function Boom({ v }: { v: View }) {
+  const g = v.nade!, me = g.at === v.you
+  useEffect(() => { if (me) navigator.vibrate?.([500, 60, 300]) }, [me])
+  return <Wait t={me ? 'Bumm!' : `${nameOf(v, g.at)} ist explodiert`} p={me ? (g.amt ? `${fmt(g.amt)} Chips sind futsch.` : 'Zum Glück war bei dir nichts mehr zu holen.') : 'Glück gehabt.'} bird={v.players.find((p) => p.id === g.at)?.color} />
 }
 
 /** Schutzgeld: Das Handy zuckt genau dann, wenn der Don vor einem steht */

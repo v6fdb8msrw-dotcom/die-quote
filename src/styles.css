@@ -213,3 +213,11 @@ form.join.ph { justify-content: flex-end; gap: 0; } .join .logo { font-size: min
 /* Getränkekarte */
 .drinks { display: grid; grid-template-columns: repeat(3, 1fr); gap: .7em; margin: .7em 0; } .drinks > div { background: #0f3325; border: 1px solid #c9973f80; border-radius: .6em; padding: .7em .8em; display: grid; gap: .25em; align-content: start; } .drinks b { font-size: 1.3em; } .drinks span { opacity: .8; } .drinks em { font-style: normal; font-weight: 800; color: #f3d48f; }
 .upside { transform: rotate(180deg); }
+/* Granate */
+.hud.late.slow { animation-delay: 4.7s; }
+.hud.lower .center.hot { width: auto; min-width: 46%; padding: calc(var(--u) * 1.6) calc(var(--u) * 4); background: #6d1208f2; box-shadow: inset 0 0 0 2px #ff9a6a, 0 calc(var(--u)) calc(var(--u) * 4) #0009; }
+.hud .what { font-size: calc(var(--u) * 5.2); font-weight: 800; line-height: 1.05; color: #f3d48f; } .hud .said { font-size: calc(var(--u) * 2.6); color: #fff; } .hud .said em { font-style: normal; font-weight: 800; } .hud .said em.plus { color: #8ff0bb; } .hud .said em.minus { color: #ffc0b0; text-decoration: line-through; }
+.ph .nade { position: fixed; inset: 0; z-index: 15; display: flex; flex-direction: column; gap: 12px; padding: calc(max(12px, env(safe-area-inset-top)) + 22px) 18px 18px; text-align: center; background: #123f2c; color: #fff; transition: background .15s; } .ph .nade.hot { background: #a01c0d; }
+.nade > * { width: 100%; max-width: 444px; margin-inline: auto; } .ph .nade .what { font-size: 25px; font-weight: 800; line-height: 1.1; color: #f7dfa5; } .ph .nade h2 { font-size: 21px; } .ph .nade .field { font-size: 22px; text-align: center; }
+.nade .said { font-weight: 700; } .nade .said.ok { color: #a8f0c8; } .nade .said.no { color: #ffd0c4; }
+.fuse { position: absolute; left: 0; top: 0; max-width: none; height: calc(max(0px, env(safe-area-inset-top)) + 10px); background: #0005; } .fuse i { display: block; height: 100%; background: #ffc23a; transform-origin: left; animation: fuse linear forwards; } @keyframes fuse { to { transform: scaleX(0); background: #ff5a36; } }

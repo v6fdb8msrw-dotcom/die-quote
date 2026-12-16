@@ -17,7 +17,7 @@ const BIRD_COUNT = chipMats.length
 
 interface Fly { mesh: T.Mesh; from: T.Vector3; to: T.Vector3; t: number; dur: number; arc: number; spin: T.Vector3; done: () => void }
 interface Seat { id: string; fig: Figure; group: T.Group; dir: T.Vector3; angle: number; stack: T.InstancedMesh; chips: number; buzzer: T.Group; lamp: T.MeshStandardMaterial }
-type Shot = 'intro' | 'chase' | 'lobby' | 'wide' | 'close' | 'duo' | 'top' | 'pot' | 'pay' | 'final' | 'lift' | 'gun' | 'visit' | 'boss'
+type Shot = 'intro' | 'chase' | 'lobby' | 'wide' | 'close' | 'duo' | 'top' | 'pot' | 'pay' | 'final' | 'lift' | 'gun' | 'visit' | 'boss' | 'iron' | 'bullet' | 'ring'
 
 const seatAngle = (i: number, n: number) => {
   // Alle gleich weit auseinander, und nie sitzt jemand genau vor der Kamera (Winkel π)
@@ -29,7 +29,7 @@ export class Stage {
   plates = new Map<string, HTMLElement>()
   onLifted = () => {}
   onClink = () => {}
-  onSound: (name: 'pump' | 'bang' | 'cash' | 'don' | 'sheriff' | 'click' | 'pour' | 'hiccup') => void = () => {}
+  onSound: (name: 'pump' | 'bang' | 'cash' | 'don' | 'sheriff' | 'click' | 'pour' | 'hiccup' | 'twirl' | 'cock' | 'revolver' | 'whizz' | 'thud' | 'pin' | 'toss' | 'beep' | 'boom') => void = () => {}
   private gl: T.WebGLRenderer
   private scene = new T.Scene()
   private cam = new T.PerspectiveCamera(45, 16 / 9, 0.05, 40)
@@ -74,6 +74,7 @@ export class Stage {
     this.scene.add(this.flash, this.glare)
     this.star.visible = false
     this.scene.add(this.star)
+    this.buildBomb()
     // weiches Licht aus Kamerarichtung, damit Gesichter unter Hutkrempen lesbar bleiben
     const fill = new T.PointLight('#ffe0ba', 2.1, 8, 1.3)
     fill.position.set(0, 0.25, 0.2)
@@ -264,6 +265,7 @@ export class Stage {
       }
     }
     if (fresh) this.enter(s)
+    this.pass(s)
     this.moods(s)
     for (const p of s.players) {
       const x = this.seat(p.id)!
@@ -350,6 +352,9 @@ export class Stage {
       }
       case 'shot': return this.shoot(s.gun!.by, s.gun!.at!, s.gun!.amt)
       case 'bank': return this.visit(s)
+      case 'granate': return this.dropNade(s)
+      case 'heiss': return at('ring', [], 0.9)
+      case 'boom': return this.explode(s)
       case 'final': return at('final', [ranking(s)[0].id], 2.2)
     }
   }
@@ -395,6 +400,9 @@ export class Stage {
       if (s.phase === 'aim' && s.gun?.by !== p.id) m = 'nervous'
       if (s.phase === 'shot') m = s.gun?.at === p.id ? (this.bang ? 'idle' : 'nervous') : 'idle'
       if (r?.kind === 'don' && ['title', 'reveal'].includes(s.phase)) m = this.marked.get(p.id) === s.idx ? 'idle' : 'nervous'
+      if (s.phase === 'granate') m = 'nervous'
+      if (s.phase === 'heiss') m = s.nade!.at === p.id ? 'hot' : 'nervous'
+      if (s.phase === 'boom') m = s.nade!.at === p.id ? 'idle' : this.laugh === s.seq ? 'cheer' : 'nervous'
       if (s.phase === 'final') m = ranking(s)[0].id === p.id ? 'cheer' : ranking(s).at(-1)!.id === p.id ? 'sad' : 'idle'
       set(p.id, m)
     }
@@ -462,9 +470,29 @@ export class Stage {
       }
       // Auftritt durch die Tür: von unten, der Besucher kommt auf die Kamera zu
       case 'boss': return { p: v(0.35 + Math.sin(t * 0.3) * 0.05, 1.12, 0.45), look: v(0, 1.45, 2.6), fov: 47 }
+      // Über den Lauf auf das grimmige Gesicht
+      case 'iron': {
+        if (!this.guest) break
+        const a = this.guest.group.rotation.y, d = v(Math.sin(a), 0, Math.cos(a)), g = this.guest.group.position, side = v(-d.z, 0, d.x), y = this.guest.fig.headWorld().y
+        if (side.dot(g) > 0) side.negate()
+        return { p: g.clone().addScaledVector(d, 1.3).addScaledVector(side, 1.0).setY(y - 0.1), look: g.clone().addScaledVector(d, 0.5).setY(y - 0.12), fov: 46 }
+      }
+      // Zeitlupe: neben der Kugel her
+      case 'bullet': {
+        if (!this.slug) break
+        const d = this.slug.to.clone().sub(this.slug.from).setY(0).normalize(), side = v(-d.z, 0, d.x)
+        if (side.dot(this.slug.to) > 0) side.negate()
+        const mid = this.slug.from.clone().lerp(this.slug.to, 0.35).lerp(this.slug.m.position, 0.35)
+        return { p: mid.clone().addScaledVector(side, 1.15).addScaledVector(d, -0.12).add(v(0, 0.12, 0)), look: mid, fov: 42 }
+      }
+      // Granate: der ganze Tisch im Bild, leicht kreisend
+      case 'ring': return { p: v(Math.sin(t * 0.5) * 0.7, 3.0, 3.5), look: v(0, 0.86, 0.02), fov: 54 }
       case 'pot': return { p: v(Math.sin(t * 0.22) * 0.45, 2.18, 2.75), look: v(0, 0.98, -0.1), fov: 48 }
       case 'pay': return { p: v(-0.15 + Math.sin(t * 0.22) * 0.25, 2.35, 3.05), look: v(0.95, 0.92, -0.1), fov: 50 }
-      case 'final': case 'close': default: {
+      case 'final': case 'close': default: break
+    }
+    {
+      {
         if (!x) return { p: v(0, 1.7, 3), look: v(0, 1, 0), fov: 50 }
         const fin = this.shot.kind === 'final'
         const side = fin ? 0.15 : 0.42 + Math.sin(t * 0.3) * 0.06
@@ -482,7 +510,7 @@ export class Stage {
     if (was < 1) this.hold = 0
     else this.hold += dt
     // die Verfolgerkamera steht in der Tischmitte, genau da, wo der Topf hängt
-    if (['chase', 'gun', 'visit', 'boss'].includes(this.shot.kind) || (this.shot.kind === 'close' && this.s?.phase === 'aim')) this.rig.visible = false
+    if (['chase', 'gun', 'visit', 'boss', 'iron', 'bullet', 'ring'].includes(this.shot.kind) || (this.shot.kind === 'close' && this.s?.phase === 'aim')) this.rig.visible = false
     else if (this.potState !== 'away' && this.cut > 0.6) this.rig.visible = true
     const g = this.target()
     const m = new T.Matrix4().lookAt(g.p, g.look, v(0, 1, 0))
@@ -546,10 +574,14 @@ export class Stage {
       if (x.fig.shed) { this.feathers(x.fig.kind, x.fig.headWorld(), x.fig.shed); x.fig.shed = 0 }
     })
     this.walk(dt)
+    this.slugs(dt)
+    this.hotPotato(dt)
     this.puff(dt)
     this.drift(dt)
     // Beim Duell schaut die Kamera über den Tisch: wer ihr direkt davor sitzt, wird ausgeblendet
-    for (const x of this.seats) x.group.visible = !(this.shot.kind === 'duo' && !this.shot.ids.includes(x.id) && x.fig.headWorld().distanceTo(this.cam.position) < 1.35) && !(this.shot.kind === 'gun' && !this.shot.ids.includes(x.id) && x.fig.headWorld().distanceTo(this.cam.position) < 1) && !(this.shot.kind === 'boss' && Math.abs(x.angle) > 2.45)
+    // Wer der Kamera beim Revolver-Duell im Bild steht, macht kurz Platz
+    const near = this.shot.kind === 'iron' ? 1.5 : this.shot.kind === 'bullet' ? 1.25 : 0
+    for (const x of this.seats) x.group.visible = !(near && (this.shot.kind === 'iron' || !this.shot.ids.includes(x.id)) && x.fig.headWorld().distanceTo(this.cam.position) < near) && !(this.shot.kind === 'duo' && !this.shot.ids.includes(x.id) && x.fig.headWorld().distanceTo(this.cam.position) < 1.35) && !(this.shot.kind === 'gun' && !this.shot.ids.includes(x.id) && x.fig.headWorld().distanceTo(this.cam.position) < 1) && !(this.shot.kind === 'boss' && Math.abs(x.angle) > 2.45)
     // echte Zeit: auch wenn der Rechner kurz stockt, kommt die Kamera pünktlich an
     this.camera(Math.min(0.5, Math.max(0.001, raw)))
     this.room.update(this.t, this.cam.position.y)
@@ -669,6 +701,8 @@ export class Stage {
     if (!s) return
     const cam = this.cam.position
     const r = s.r
+    if (['granate', 'heiss'].includes(s.phase)) return this.seats.forEach((x) => x.fig.look.lerp(this.bomb.visible ? this.bomb.position : v(0, 1, 0), 0.25))
+    if (s.phase === 'boom') return this.seats.forEach((x) => x.fig.look.lerp(x.id === s.nade!.at ? cam : this.seat(s.nade!.at)?.fig.headWorld() ?? cam, 0.12))
     if (this.guest && !this.guest.gone && (['title', 'bank', 'shot'].includes(s.phase) || r?.kind === 'don')) return this.seats.forEach((x) => x.fig.look.lerp(this.guest!.fig.headWorld(), 0.1))
     if (s.phase === 'shot' && s.gun) return this.seats.forEach((x) => x.fig.look.lerp(this.seat(x.id === s.gun!.at ? s.gun!.by : s.gun!.at!)?.fig.headWorld() ?? cam, 0.12))
     const star = ['close', 'final'].includes(this.shot.kind) ? this.seat(this.shot.ids[0]) : undefined
@@ -695,6 +729,189 @@ export class Stage {
     g.translate(128, 128)
     for (const [r, c] of [[124, '#ff7a1a'], [92, '#ffc23a'], [58, '#fff6d8']] as const) { g.fillStyle = c; g.beginPath(); for (let i = 0; i < 22; i++) { const a = (i / 22) * 6.283, q = r * (i % 2 ? 0.45 : 0.75 + ((i * 7) % 5) * 0.06); g.lineTo(Math.cos(a) * q, Math.sin(a) * q) } g.fill() }
   }), transparent: true, depthWrite: false, toneMapped: false }))
+  // ---------- Revolverkugel ----------
+  private slug: { m: T.Group; from: T.Vector3; to: T.Vector3; t: number; hit: () => void } | null = null
+  /** Schuss des Sheriffs: Die Kugel fliegt in Zeitlupe, dann knallt es am Ziel */
+  private pistol(shooter: Figure, y: Seat) {
+    const from = shooter.muzzle(), to = y.fig.headWorld().setY(Math.min(from.y, 1.25))
+    this.flash.position.copy(from)
+    this.flash.intensity = 45
+    this.star.position.copy(from)
+    this.star.visible = true
+    this.star.scale.setScalar(0.25)
+    this.starMax = 0.75
+    this.shake = 0.1
+    shooter.recoil()
+    this.onSound('revolver')
+    this.onSound('whizz')
+    this.smoke(from, 6, 0.05)
+    const m = new T.Group(), k = new Kit(), brass = std({ color: '#e0a94a', metalness: 1, roughness: 0.2, emissive: '#7a4a10', emissiveIntensity: 0.6 })
+    k.add(cyl(0.02, 0.02, 0.045, 18), brass, [0, 0, 0], [Math.PI / 2, 0, 0]).add(ball(0.02, 18), brass, [0, 0, 0.022], [0, 0, 0], [1, 1, 1.7])
+    k.build(m)
+    const trail = new T.Mesh(new T.ConeGeometry(0.017, 0.42, 14, 1, true), new T.MeshBasicMaterial({ color: '#fff1d0', transparent: true, opacity: 0.35, depthWrite: false }))
+    trail.rotation.x = -Math.PI / 2
+    trail.position.z = -0.23
+    m.add(trail)
+    m.position.copy(from)
+    m.lookAt(to)
+    m.scale.setScalar(1.5)
+    this.scene.add(m)
+    this.slug = { m, from, to, t: 0, hit: () => this.strike(y, 9) }
+  }
+  private slugs(dt: number) {
+    const b = this.slug
+    if (!b) return
+    // erst schnell aus dem Lauf, dann fast stehend, dann Einschlag
+    b.t = Math.min(1, b.t + dt / 1.15)
+    const k = b.t < 0.12 ? b.t * 2.2 : b.t < 0.85 ? 0.264 + (b.t - 0.12) * 0.42 : 0.571 + (b.t - 0.85) * 2.86
+    b.m.position.lerpVectors(b.from, b.to, Math.min(1, k))
+    b.m.rotateZ(dt * 16)
+    if (b.t < 1) return
+    b.m.removeFromParent()
+    this.slug = null
+    b.hit()
+  }
+  /** Einschlag: Opfer fliegt vom Stuhl */
+  private strike(y: Seat, n: number) {
+    this.shake = 0.18
+    this.bang = true
+    this.onSound('bang')
+    y.fig.blast()
+    this.star.position.copy(y.fig.headWorld().addScaledVector(y.dir, -0.3))
+    this.star.visible = true
+    this.star.scale.setScalar(0.7)
+    this.starMax = 1.5
+    this.smoke(y.fig.headWorld().setY(1.05), n, 0.15)
+    this.marked.set(y.id, this.s?.idx ?? 0)
+    if (this.s) this.moods(this.s)
+  }
+
+  // ---------- Granate ----------
+  private bomb = new T.Group()
+  private lamp = std({ color: '#ff2a10', emissive: '#ff2a10', emissiveIntensity: 0.2, roughness: 0.3 })
+  private glow = new T.PointLight('#ff3a18', 0, 2.2, 1.5)
+  private laugh = -1
+  private holder = ''
+  private arc: { from: T.Vector3; t: number; dur: number; h: number } | null = null
+  private drop = -1
+  private hotT = 0
+  private nextBeep = 0
+  private buildBomb() {
+    const k = new Kit(), green = std({ color: '#4f5f2c', roughness: 0.55, metalness: 0.15 }), deep = std({ color: '#303b1a', roughness: 0.75 }), steel = std({ color: '#9aa0a8', metalness: 0.95, roughness: 0.25 }), br = std({ color: '#d9a43c', metalness: 1, roughness: 0.22 })
+    k.add(ball(0.1, 28), deep, [0, 0, 0], [0, 0, 0], [1, 1.28, 1])
+    for (let j = -2; j <= 2; j++) for (let i = 0; i < 9; i++) {
+      const b = j * 0.47, a = (i / 9) * Math.PI * 2 + (j & 1) * 0.35, c = Math.cos(b)
+      k.add(box(0.064 * c + 0.004, 0.047, 0.026, 0.01), green, [Math.sin(a) * c * 0.098, Math.sin(b) * 0.126, Math.cos(a) * c * 0.098], [-b * 0.85, a, 0])
+    }
+    k.add(cyl(0.036, 0.044, 0.045, 24), steel, [0, 0.142, 0]).add(cyl(0.028, 0.034, 0.03, 20), steel, [0, 0.175, 0])
+    k.add(box(0.03, 0.012, 0.08, 0.005), steel, [0, 0.194, 0.03], [0.15, 0, 0]).add(box(0.03, 0.17, 0.011, 0.005), steel, [0, 0.11, 0.098], [-0.3, 0, 0])
+    k.add(new T.TorusGeometry(0.036, 0.006, 10, 26), br, [-0.066, 0.165, 0], [0.4, 0.5, 0]).add(ball(0.02, 16), this.lamp, [0, 0.205, -0.01])
+    k.build(this.bomb)
+    this.glow.position.y = 0.24
+    this.bomb.add(this.glow)
+    this.bomb.scale.setScalar(1.6)
+    this.bomb.visible = false
+    this.scene.add(this.bomb)
+  }
+  /** Fällt von der Decke mitten auf den Tisch */
+  private dropNade(s: State) {
+    const go = this.timer(s)
+    this.goto('ring', [], 1)
+    this.holder = ''
+    this.arc = null
+    this.drop = -0.9
+    this.bomb.visible = false
+    go(1.5, () => this.onSound('thud'))
+    go(3.4, () => this.onSound('pin'))
+  }
+  /** Nächster Besitzer: im Bogen hinüber */
+  private pass(s: State) {
+    if (!['granate', 'heiss', 'boom'].includes(s.phase)) { if (this.bomb.visible) this.bomb.visible = false; return }
+    if (s.phase !== 'heiss') return
+    const at = s.nade!.at
+    if (this.holder === at) return
+    this.hotT = 0
+    if (!this.bomb.visible) this.bomb.position.set(0, TOP_Y + 0.13, 0)
+    const x = this.seat(this.holder), to = this.seat(at)
+    if (x) { x.fig.throwChips(); this.onSound('toss') }
+    this.bomb.visible = true
+    const far = to ? this.bomb.position.distanceTo(to.group.position) : 1
+    this.arc = { from: this.bomb.position.clone(), t: 0, dur: 0.34 + far * 0.07, h: 0.3 + far * 0.2 }
+    this.holder = at
+  }
+  private hotPotato(dt: number) {
+    const s = this.s
+    if (!s) return
+    this.lamp.emissiveIntensity *= Math.exp(-dt * 9)
+    this.glow.intensity *= Math.exp(-dt * 9)
+    if (s.phase === 'granate') {
+      if (s.pausedLeft !== null) return
+      this.drop += dt
+      const t = this.drop
+      if (t < 0) return
+      this.bomb.visible = true
+      const y = t < 0.6 ? 2.6 * (1 - (t / 0.6) ** 2) : Math.abs(Math.sin(Math.min(Math.PI * 2, (t - 0.6) * 9))) * 0.22 * Math.max(0, 1 - (t - 0.6) * 1.4)
+      // kullert aus und richtet sich auf
+      const wob = Math.max(0, 1 - Math.max(0, t - 0.6) / 1.4)
+      this.bomb.position.set(Math.sin(t * 5) * 0.1 * wob, TOP_Y + 0.16 + y, Math.cos(t * 4) * 0.08 * wob)
+      this.bomb.rotation.set(wob * 1.4 * Math.sin(t * 7), t * 1.6, wob * 1.7 * Math.cos(t * 6))
+      return
+    }
+    if (s.phase !== 'heiss') return
+    const x = this.seat(this.holder)
+    if (!x) return
+    const hold = x.fig.holdWorld().add(v(0, 0.14 + Math.abs(Math.sin(this.t * 7.5)) * 0.07, 0))
+    if (this.arc) {
+      const a = this.arc
+      a.t = Math.min(1, a.t + dt / a.dur)
+      this.bomb.position.lerpVectors(a.from, hold, a.t)
+      this.bomb.position.y += Math.sin(a.t * Math.PI) * a.h
+      this.bomb.rotation.x += dt * 14
+      if (a.t >= 1) this.arc = null
+    } else {
+      this.bomb.position.copy(hold)
+      this.bomb.rotation.set(Math.sin(this.t * 15) * 0.3, this.bomb.rotation.y + dt * 2, Math.cos(this.t * 13) * 0.3)
+    }
+    if (s.pausedLeft !== null) return
+    // Je knapper die Zeit, desto schneller piept es
+    const rest = s.total ? Math.max(0, 1 - this.hotT / (s.total / 1000)) : 0
+    this.hotT += dt
+    if ((this.nextBeep -= dt) <= 0) {
+      this.nextBeep = 0.13 + rest * 0.75
+      this.lamp.emissiveIntensity = 5
+      this.glow.intensity = 3.2
+      this.onSound('beep')
+      this.smoke(this.bomb.position.clone().add(v(0, 0.24, 0)), 1, 0.022)
+    }
+  }
+  private explode(s: State) {
+    const y = this.seat(s.nade!.at), go = this.timer(s)
+    if (!y) return
+    const p = this.bomb.visible ? this.bomb.position.clone() : y.fig.headWorld()
+    this.bomb.visible = false
+    this.arc = null
+    this.goto('ring', [], 0.6)
+    this.strike(y, 10)
+    this.onSound('boom')
+    this.flash.position.copy(p)
+    this.flash.intensity = 170
+    this.star.position.copy(p)
+    this.star.scale.setScalar(1.5)
+    this.starMax = 4.2
+    this.shake = 0.5
+    this.smoke(p, 16, 0.26)
+    this.feathers(y.fig.kind, p, 14)
+    // Seine Chips regnet es über den Tisch
+    const n = Math.round((s.nade!.amt / 150) * 16)
+    for (let i = 0; i < n; i++) {
+      const a = i * 2.4, r = 0.25 + ((i * 7) % 10) * 0.075
+      this.fly(y.fig.kind, y.group.localToWorld(v(0.36, TOP_Y + 0.08, 0.76)), v(Math.cos(a) * r, TOP_Y + 0.02, Math.sin(a) * r), 0.9 + Math.random() * 0.5, 0.9 + Math.random() * 0.9, (m) => { this.onClink(); this.after(1.6, () => m.removeFromParent()) })
+    }
+    go(2.1, () => this.goto('close', [y.id], 0.9))
+    go(2.9, () => { this.laugh = s.seq; if (this.s) this.moods(this.s) })
+  }
+  private starMax = 1.5
+
   /** Knall: Mündungsfeuer, Rauch, Wackler, Opfer fliegt vom Stuhl */
   private fire(shooter: Figure, y: Seat) {
     const m = shooter.muzzle()
@@ -771,8 +988,8 @@ export class Stage {
     this.flash.intensity *= Math.exp(-dt * 22)
     if (this.star.visible) {
       this.star.quaternion.copy(this.cam.quaternion)
-      this.star.scale.addScalar(dt * 9)
-      if (this.star.scale.x > 1.5) this.star.visible = false
+      this.star.scale.addScalar(dt * (this.starMax > 2 ? 14 : 9))
+      if (this.star.scale.x > this.starMax) { this.star.visible = false; this.starMax = 1.5 }
     }
     this.puffs = this.puffs.filter((p) => {
       p.t += dt
@@ -892,16 +1109,21 @@ export class Stage {
       if (s.phase === 'reveal') {
         this.goto('visit', [x.id], 1.2)
         if (r.ok[x.id]) go(2.6, () => { g!.fig.throwChips(); this.onSound('cash'); this.give(x, 12) })
-        else go(2, () => { g!.fig.arm(true); this.onSound('pump') })
+        else g!.fig.arm(false)
         return true
       }
       if (s.phase === 'shot') {
         this.bang = false
         this.goto('visit', [x.id], 0.8)
-        if (!g!.fig.armed) g!.fig.arm(true)
-        go(0.7, () => this.onSound('pump'))
-        go(2.1, () => this.fire(g!.fig, x))
-        go(3.3, () => this.goto('close', [x.id], 0.9))
+        // Ziehen, Hahn spannen, Schuss in Zeitlupe, Rauch wegpusten
+        const spot = this.spot(x)
+        this.walkTo(Math.atan2(spot.x, -spot.z), spot.length() + 0.35 + (0.66 - this.gap()) * 0.7, 0.8)
+        go(0.5, () => { g!.fig.arm(true); this.onSound('twirl') })
+        go(1.6, () => this.goto('iron', [x.id], 0.55))
+        go(2.5, () => { g!.fig.cock(); this.onSound('cock') })
+        go(3.35, () => { this.pistol(g!.fig, x); this.goto('bullet', [x.id], 0.16) })
+        go(4.45, () => this.goto('visit', [x.id], 0.22))
+        go(5.6, () => this.goto('iron', [x.id], 0.7))
         return true
       }
     }
@@ -976,7 +1198,7 @@ export class Stage {
     // Bei vollem Tisch etwas höher, damit er hinter den Nachbarn hervorschaut
     g.group.position.y += ((x && !moving ? (0.66 - this.gap()) * 0.5 : 0) - g.group.position.y)
     g.fig.walking = moving
-    const to = moving ? p.clone().sub(was) : x ? (g.fig.armed ? x.group.position.clone() : x.group.position.clone().multiplyScalar(0.4)).sub(p) : p.clone().negate()
+    const to = moving && !(g.fig.armed && g.kind === SHERIFF) ? p.clone().sub(was) : x ? (g.fig.armed ? x.group.position.clone() : x.group.position.clone().multiplyScalar(0.4)).sub(p) : p.clone().negate()
     if (to.lengthSq() > 1e-8) {
       const want = Math.atan2(to.x, to.z), d = Math.atan2(Math.sin(want - g.group.rotation.y), Math.cos(want - g.group.rotation.y))
       g.group.rotation.y += d * (1 - Math.exp(-dt * 9))

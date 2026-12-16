@@ -55,6 +55,17 @@ function noise(at: number, len: number, vol: number, from: number, to: number) {
 export const sfx = {
   pump: () => { noise(0, 0.07, 0.25, 5000, 1800); tone(240, 0, 0.05, 0.05, 'square'); noise(0.2, 0.09, 0.3, 4200, 1200); tone(170, 0.2, 0.06, 0.06, 'square') },
   bang: () => { noise(0, 0.9, 0.6, 7000, 120); noise(0.02, 0.25, 0.4, 2500, 300); tone(62, 0, 0.5, 0.35); tone(41, 0.02, 0.7, 0.25) },
+  // Revolver: am Finger drehen, Hahn spannen, peitschender Schuss, Kugel zischt
+  twirl: () => { for (let i = 0; i < 7; i++) noise(i * 0.085, 0.05, 0.1 + i * 0.012, 2600, 900) },
+  cock: () => { noise(0, 0.03, 0.28, 7000, 3000); tone(1250, 0, 0.03, 0.06, 'square'); noise(0.11, 0.04, 0.34, 5200, 1800); tone(640, 0.11, 0.05, 0.07, 'square') },
+  revolver: () => { noise(0, 0.09, 0.7, 12000, 2500); noise(0.01, 0.7, 0.45, 5200, 160); tone(95, 0, 0.28, 0.32); for (let i = 1; i < 4; i++) noise(i * 0.17, 0.35, 0.1 / i, 1800, 200) },
+  whizz: () => { noise(0, 0.5, 0.12, 9000, 1500); tone(1900, 0, 0.1, 0.02) },
+  // Granate: plumpst auf den Tisch, Stift raus, fliegt, piept, explodiert
+  thud: () => { noise(0, 0.12, 0.35, 900, 90); tone(120, 0, 0.14, 0.2) },
+  pin: () => { noise(0, 0.03, 0.2, 8000, 4000); [3100, 4200].forEach((f, i) => tone(f, i * 0.05, 0.35, 0.05, 'triangle')) },
+  toss: () => noise(0, 0.22, 0.14, 700, 2600),
+  beep: () => { tone(1480, 0, 0.06, 0.07, 'square'); noise(0, 0.02, 0.08, 6000, 3000) },
+  boom: () => { noise(0, 2.2, 0.85, 4200, 45); noise(0.03, 0.5, 0.5, 9000, 400); tone(52, 0, 1.2, 0.4); tone(34, 0.03, 1.6, 0.35); for (let i = 0; i < 10; i++) clink(0.7 + Math.random() * 1.3) },
   cash: () => { noise(0, 0.06, 0.15, 6000, 3000); [1568, 2093].forEach((f, i) => tone(f, 0.08 + i * 0.07, 0.7, 0.05)) },
   don: () => [[110, 0], [131, 0.42], [156, 0.84], [104, 1.26]].forEach(([f, at]) => { tone(f, at, 0.9, 0.1, 'triangle'); tone(f * 1.5, at, 0.7, 0.03) }),
   click: () => { noise(0, 0.03, 0.3, 6000, 2500); tone(900, 0, 0.04, 0.05, 'square') },

@@ -106,6 +106,7 @@ export function boot() {
       if (pid && act(s, pid, m, now(), rng)) {
         if (m.t === 'bet' || m.t === 'selfStake' || m.t === 'bid') sfx.chips()
         if (m.t === 'buzz') sfx.buzz()
+        if (m.t === 'answer' && s.phase === 'heiss' && s.nade?.last) (s.nade.last.ok ? sfx.right : s.nade.last.dup ? sfx.tick : sfx.wrong)()
         if (s.phase === 'blitz' && m.t === 'answer') (s.r!.last!.ok ? sfx.right : sfx.wrong)()
         if (s.r?.kind === 'liste' && m.t === 'answer') (s.r.last!.dup ? sfx.tick : s.r.last!.ok ? sfx.right : sfx.wrong)()
         afterStep()

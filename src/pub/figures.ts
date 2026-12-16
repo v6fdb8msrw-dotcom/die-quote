@@ -6,7 +6,7 @@ import { ball, box, canvasTex, cyl, Kit, lathe, rng, std, wood } from './kit'
  * Alles ist prozedural gebaut und animiert: Flügel über zwei Gelenke, Federn mit Nachschwingen,
  * ruckartige Vogel-Kopfbewegungen, Stauchen und Strecken.
  */
-export type Mood = 'idle' | 'think' | 'cheer' | 'sad' | 'ready' | 'wave' | 'nervous'
+export type Mood = 'idle' | 'think' | 'cheer' | 'sad' | 'ready' | 'wave' | 'nervous' | 'hot'
 type V = T.Vector3
 const v = (x: number, y: number, z: number) => new T.Vector3(x, y, z)
 
@@ -481,6 +481,8 @@ export class Figure {
   armed = false
   arm(on: boolean) {
     this.armed = on
+    this.drawT = this.smokeT = 0
+    if (on && !this.gun && this.kind === SHERIFF) this.revolver()
     if (on && !this.gun) {
       const k = new Kit(), w = woodM(), steel = std({ color: '#3a3d45', metalness: 0.85, roughness: 0.3 }), br = std({ color: '#d4a040', metalness: 1, roughness: 0.25 })
       for (const s of [-1, 1]) k.add(cyl(0.023, 0.023, 0.56, 20), steel, [s * 0.023, 0.02, 0.36], [Math.PI / 2, 0, 0]).add(new T.TorusGeometry(0.0225, 0.006, 8, 20), br, [s * 0.023, 0.02, 0.64]).add(cyl(0.017, 0.017, 0.01, 16), std({ color: '#050505' }), [s * 0.023, 0.02, 0.641], [Math.PI / 2, 0, 0])
@@ -494,8 +496,36 @@ export class Figure {
     if (on) this.gun!.scale.setScalar(0.01)
     if (this.gun) this.gun.visible = on
   }
-  recoil() { this.kickback.kick(9); this.squash.kick(-3) }
-  muzzle() { return this.gun!.localToWorld(v(0, 0.02, 0.7)) }
+  /** Sechsschüssiger Revolver: Trommel dreht sich, Hahn spannt sich */
+  private revolver() {
+    const steel = std({ color: '#565b66', metalness: 0.95, roughness: 0.22 }), dark = std({ color: '#22242a', metalness: 0.8, roughness: 0.35 }), br = std({ color: '#d4a040', metalness: 1, roughness: 0.25 }), grip = woodM(), hole = std({ color: '#050505' })
+    const k = new Kit(), d = new Kit(), h = new Kit()
+    k.add(cyl(0.026, 0.03, 0.36, 24), steel, [0, 0.055, 0.29], [Math.PI / 2, 0, 0]).add(cyl(0.0175, 0.0175, 0.01, 18), hole, [0, 0.055, 0.467], [Math.PI / 2, 0, 0]).add(new T.TorusGeometry(0.0245, 0.0065, 10, 26), br, [0, 0.055, 0.465])
+    k.add(cyl(0.012, 0.012, 0.28, 12), dark, [0, 0.016, 0.25], [Math.PI / 2, 0, 0]).add(box(0.01, 0.026, 0.035, 0.004), br, [0, 0.092, 0.44]).add(box(0.032, 0.022, 0.2, 0.008), steel, [0, 0.083, 0.06])
+    k.add(box(0.044, 0.05, 0.07, 0.012), steel, [0, 0.0, -0.035]).add(box(0.044, 0.1, 0.035, 0.012), steel, [0, 0.04, -0.045]).add(box(0.036, 0.026, 0.2, 0.01), steel, [0, -0.022, 0.05])
+    k.add(new T.TorusGeometry(0.036, 0.0065, 8, 22), br, [0, -0.05, 0.005], [0, Math.PI / 2, 0]).add(box(0.009, 0.036, 0.011, 0.003), dark, [0, -0.045, 0.004], [0.25, 0, 0])
+    k.add(new T.CapsuleGeometry(0.031, 0.1, 8, 18), grip, [0, -0.07, -0.085], [0.5, 0, 0], [0.85, 1, 1.15]).add(ball(0.034, 18), br, [0, -0.135, -0.122], [0, 0, 0], [0.9, 0.5, 1.15])
+    d.add(cyl(0.056, 0.056, 0.105, 30), steel, [0, 0, 0], [Math.PI / 2, 0, 0]).add(cyl(0.014, 0.014, 0.112, 14), dark, [0, 0, 0], [Math.PI / 2, 0, 0])
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; d.add(cyl(0.0135, 0.0135, 0.112, 14), i ? br : hole, [Math.cos(a) * 0.036, Math.sin(a) * 0.036, 0], [Math.PI / 2, 0, 0]).add(cyl(0.011, 0.011, 0.075, 12), dark, [Math.cos(a + 0.52) * 0.055, Math.sin(a + 0.52) * 0.055, 0.018], [Math.PI / 2, 0, 0]) }
+    h.add(box(0.015, 0.055, 0.018, 0.005), dark, [0, 0.026, 0]).add(box(0.022, 0.013, 0.034, 0.005), dark, [0, 0.054, -0.012], [0.35, 0, 0])
+    this.gun = new T.Group()
+    k.build(this.gun); d.build(this.drum); h.build(this.hammer)
+    this.drum.position.set(0, 0.04, 0.045); this.hammer.position.set(0, 0.07, -0.05)
+    this.gun.add(this.drum, this.hammer)
+    this.body.add(this.gun)
+  }
+  private drum = new T.Group()
+  private hammer = new T.Group()
+  private drawT = 0
+  private smokeT = 0
+  private cocked = 0
+  private turnTo = 0
+  /** Hahn spannen: Die Trommel dreht sich eine Kammer weiter */
+  cock() { this.cocked = 1; this.turnTo += Math.PI / 3 }
+  recoil() { this.kickback.kick(this.kind === SHERIFF ? 15 : 9); this.squash.kick(-3); this.cocked = 0; if (this.kind === SHERIFF) this.smokeT = 0.001 }
+  muzzle() { return this.gun!.localToWorld(this.kind === SHERIFF ? v(0, 0.055, 0.49) : v(0, 0.02, 0.7)) }
+  /** Wo etwas zwischen beiden Flügeln liegt */
+  holdWorld() { return this.handWorld().lerp(this.L.hand.getWorldPosition(v(0, 0, 0)), 0.5) }
 
   // ---------- Getroffen ----------
   /** Sekunden seit dem Treffer, 0 = nichts */
@@ -507,7 +537,7 @@ export class Figure {
     this.eyes.forEach((e) => [e.up.parent!].forEach((g) => g.traverse((o) => { if (o !== e.up && o !== e.low) eyes.add(o) })))
     this.body.traverse((o) => {
       const m = o as T.Mesh
-      if (!m.isMesh || eyes.has(o) || o.parent === this.gun) return
+      if (!m.isMesh || eyes.has(o) || o.parent === this.gun || o.parent === this.drum || o.parent === this.hammer) return
       m.userData.clean ??= m.material
       m.material = on ? COAL : m.userData.clean
     })
@@ -566,6 +596,11 @@ export class Figure {
         if (s < 1.9) { l.set(0.17, 1.28, 0.2); r.set(-0.17, 1.28, 0.2); raiseL = raiseR = 1; speed = 14 } else { l.set(0.2, 0.8, 0.46); r.set(-0.2, 0.8, 0.46) }
         angry = -0.5; kick = 0
         break
+      case 'hot':
+        // Heiße Kartoffel: von Flügel zu Flügel jonglieren, bloß weg damit
+        l.set(0.11, 0.97 + Math.sin(p * 15) * 0.05, 0.5); r.set(-0.11, 0.97 - Math.sin(p * 15) * 0.05, 0.5); raiseL = raiseR = 0.35
+        speed = 26; spread = 0.4; shiver = 1; lidUp = -0.1; lidLow = 0; jaw = 0.45 + Math.abs(Math.sin(p * 19)) * 0.45; saccade = 3; angry = -0.5; big = 1.04; kick = Math.sin(p * 21) * 0.7; bob = Math.abs(Math.sin(p * 10)) * 0.04; fan = 0.8
+        break
       case 'ready': r.set(-0.02, 1.0 + Math.sin(p * 7) * 0.014, 0.5); raiseR = 0.2; lean = 0.2; angry = 0.65; lidUp = 0.62; lidLow = 0.34; saccade = 0; kick = Math.sin(p * 9) * 0.12; break
       case 'wave':
         r.set(-0.46 + Math.sin(s * 13) * 0.13, 1.34, 0.18); raiseR = 1; spread = 0.4; jaw = 0.25 + Math.abs(Math.sin(s * 9)) * 0.3; speed = 14; lidLow = 0.35; bob = Math.abs(Math.sin(s * 6)) * 0.05; fan = 0.7
@@ -591,6 +626,14 @@ export class Figure {
     if (this.drunk && !this.armed) { roll += Math.sin(p * 1.6) * 0.42; lidUp = Math.max(lidUp, 0.72); lidLow = 0.3; jaw = Math.max(jaw, 0.12 + Math.max(0, Math.sin(p * 2.3)) * 0.2); lean += Math.sin(p * 1.1) * 0.09 }
     if (this.walking) { kick = Math.sin(p * 13) * 0.75; bob = Math.abs(Math.sin(p * 13)) * 0.045; roll = Math.sin(p * 6.5) * 0.12; saccade = 0.6 }
     if (this.armed) { l.set(0.0, 0.95, 0.5); r.set(-0.15, 0.94, 0.27); raiseL = raiseR = 0.25; spread = 0.08; speed = 20; lean = 0.06; angry = 0.75; lidUp = 0.6; lidLow = 0.36; saccade = 0; nod = 0; jaw = 0.02; if (!this.walking) { roll = 0; kick = 0 } }
+    if (this.armed && this.kind === SHERIFF) {
+      // Ziehen und drehen, zielen, nach dem Schuss den Rauch wegpusten
+      this.drawT += dt
+      if (this.smokeT) this.smokeT += dt
+      const blow = this.smokeT > 1.5 && this.smokeT < 7
+      l.set(0.33, 0.74, 0.26); raiseL = 0.1; r.set(-0.15, this.drawT < 0.85 ? 0.86 : blow ? 0.95 : 1.0, 0.4); raiseR = 0.2
+      if (blow) { jaw = this.smokeT > 2.6 && this.smokeT < 4 ? 0.3 : 0.05; nod = 0.12; lidUp = 0.75 }
+    }
     if (this.hit) {
       const was = this.hit
       this.hit += dt
@@ -627,9 +670,20 @@ export class Figure {
 
     if (this.gun?.visible) {
       const k = this.kickback.step(0, dt)
+      if (this.kind === SHERIFF) {
+        const blow = this.smokeT > 1.5 && this.smokeT < 7, spin = this.drawT < 0.85 ? (1 - Math.pow(1 - this.drawT / 0.85, 2)) * Math.PI * 6 : 0
+        this.aimX += ((blow ? -1.35 : 0) - this.aimX) * e(10)
+        this.gun.scale.setScalar(this.gun.scale.x + (0.72 - this.gun.scale.x) * e(14))
+        const hand = this.body.worldToLocal(this.handWorld())
+        this.gun.position.set(hand.x + 0.005, hand.y + 0.075 + k * 0.05, hand.z + 0.06 - k * 0.05)
+        this.gun.rotation.x = this.aimX - spin - Math.max(-0.1, k) * 1.5
+        this.hammer.rotation.x += (this.cocked * -0.85 - this.hammer.rotation.x) * e(this.cocked ? 14 : 60)
+        this.drum.rotation.z += (this.turnTo - this.drum.rotation.z) * e(11)
+      } else {
       this.gun.scale.setScalar(this.gun.scale.x + ((this.kind >= BANK ? 0.78 : 1) - this.gun.scale.x) * e(12))
       this.gun.position.set(-0.1, 0.96 + k * 0.1, 0.3 - k * 0.16)
       this.gun.rotation.x = -k * 0.7
+      }
     }
 
     // Vogelkopf: ruckt von Blickpunkt zu Blickpunkt, hält still, ruckt weiter
@@ -689,4 +743,5 @@ export class Figure {
     })
   }
   private lift = { l: 0, r: 0 }
+  private aimX = 0
 }

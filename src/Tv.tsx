@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Heart, Maximize, Pause, Play, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import QRCode from 'qrcode'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { DRINKS, donAt, LOAN, PROTECTION, SHERIFF, shown, VISITS, LIST_PAY, LIST_RANGES, missOpen, answering, bettors, bluffOrder, closest, debt, dummTurn, elected, isSingle, minutes, nearPot, num, off, pollCount, PRIZE, questionVisible, RANGES, ranking, revealOrder, SPECIALS, teamOf, type Player, type State } from './engine'
+import { bombOf, DRINKS, NADE, donAt, LOAN, PROTECTION, SHERIFF, shown, VISITS, LIST_PAY, LIST_RANGES, missOpen, answering, bettors, bluffOrder, closest, debt, dummTurn, elected, isSingle, minutes, nearPot, num, off, pollCount, PRIZE, questionVisible, RANGES, ranking, revealOrder, SPECIALS, teamOf, type Player, type State } from './engine'
 import { LIST_MISSES, LIST_NEED, LISTS } from './lists'
 import { code, getSnap, host, now, subscribe } from './host'
 import { joinBase, LOCAL } from './net'
@@ -65,7 +65,7 @@ function Timer({ s }: { s: State }) {
     loop()
     return () => cancelAnimationFrame(raf)
   }, [s.seq, s.until, s.pausedLeft, s.total, s.phase])
-  return ['stake', 'bet', 'answer', 'buzz', 'say', 'judge', 'vote', 'double', 'lie', 'bid', 'poll', 'blitz', 'liste', 'aim', 'order'].includes(s.phase) ? <div className="timer" aria-hidden><div ref={bar} /></div> : null
+  return ['stake', 'bet', 'answer', 'buzz', 'say', 'judge', 'vote', 'double', 'lie', 'bid', 'poll', 'blitz', 'liste', 'aim', 'order', 'heiss'].includes(s.phase) ? <div className="timer" aria-hidden><div ref={bar} /></div> : null
 }
 
 /** Wo die Anzeige liegt: auf dem Filz, als Band unten, als Tafel rechts oder groß in der Mitte. */
@@ -73,7 +73,7 @@ function place(s: State, potView: boolean): string {
   const k = s.r?.kind
   if (s.phase === 'lobby') return 'left'
   if (s.phase === 'quote') return k === 'schnaps' ? 'lower' : 'splash'
-  if (s.phase === 'shot') return 'lower late'
+  if (s.phase === 'shot') return s.gun?.by === SHERIFF ? 'lower late slow' : 'lower late'
   if (s.phase === 'title' && VISITS.includes(k!)) return k === 'kopfgeld' ? 'side wait' : 'lower wait'
   if (s.phase === 'title') return k === 'normal' ? 'lower' : 'splash'
   if (s.phase === 'lie' || s.phase === 'poll') return 'felt'
@@ -125,6 +125,7 @@ function LobbyBar({ s, onStart }: { s: State; onStart: () => void }) {
           })}
           <div className="more">
             <button className="ghost" aria-pressed={x.gun !== false} onClick={() => host.settings({ gun: x.gun === false })}>Schrotflinte: {x.gun === false ? 'aus' : 'an'}</button>
+            <button className="ghost" aria-pressed={x.nade !== false} onClick={() => host.settings({ nade: x.nade === false })}>Granate: {x.nade === false ? 'aus' : 'an'}</button>
             <button className="ghost" onClick={() => host.settings({ off: x.off.length ? [] : all.map(([k]) => k) })}>{x.off.length ? 'Alle an' : 'Alle aus'}</button>
             {!x.off.includes('dumm') && <><label>Dümmster (bei vielen kürzer): Runden<span className="seg">{opt('passes', 1, '1')}{opt('passes', 2, '2')}{opt('passes', 3, '3')}</span></label><label>Leben<span className="seg">{opt('lives', 1, '1')}{opt('lives', 2, '2')}</span></label></>}
           </div>
@@ -152,6 +153,15 @@ function Center({ s }: { s: State }) {
   if (s.gun) return s.gun.at
     ? <Pop className="center"><h2>{s.gun.by === SHERIFF ? 'Der Sheriff' : name(s, s.gun.by)} erwischt {name(s, s.gun.at)}</h2><p>{s.gun.amt ? `${fmt(s.gun.amt)} Chips ${s.gun.by === SHERIFF ? 'Kopfgeld' : 'Beute'}` : 'Leider nichts zu holen'}</p></Pop>
     : <Pop className="center"><h2>{name(s, s.gun.by)} hat die Flinte</h2><p>Dreimal in Folge richtig getippt. Wer kriegt die Ladung ab?</p></Pop>
+  if (s.nade) {
+    const at = name(s, s.nade.at)
+    if (s.phase === 'granate') return <Pop className="center"><p className="what">{bombOf(s).q}</p><h2>Granate! Nennt reihum einen Begriff</h2><p>Die Zeit wird immer knapper. Wer nichts mehr weiß, fliegt in die Luft und verliert {NADE} Chips.</p></Pop>
+    if (s.phase === 'heiss') {
+      const l = s.nade.last
+      return <div className="center hot"><p className="what">{bombOf(s).q}</p><h2 key={at}>{at} hat die Granate</h2><p className="said" aria-live="polite">{l ? <><em className={l.ok ? 'plus' : 'minus'}>{l.text}</em> {l.ok ? 'zählt' : l.dup ? 'war schon' : 'steht nicht auf der Liste'}</> : 'Einen Begriff ins Handy tippen'}</p></div>
+    }
+    return <Pop className="center"><h2 className="big">Bumm! {at} fällt nichts mehr ein</h2><p>{s.nade.used.length} {s.nade.used.length === 1 ? 'Begriff' : 'Begriffe'} habt ihr geschafft. {s.nade.amt ? `${fmt(s.nade.amt)} Chips sind futsch` : 'Da war nichts mehr zu holen'}</p></Pop>
+  }
   if (s.guest) return <Pop className="center"><h2>Der Bankvogel leiht {name(s, s.guest)} {LOAN} Chips</h2><p>Abgerechnet wird am Ende, mit Zinsen.</p></Pop>
   if (!r) return null
   const q = QUESTIONS[r.q]
@@ -554,7 +564,7 @@ export function Tv() {
     <main ref={root} className={'tv ' + (intro ? 'intro' : s.phase) + (r && VISITS.includes(r.kind) ? ' v-' + r.kind : '')}>
       <header>
         <span className="brand">{s.phase !== 'lobby' && 'Die Quote'}</span>
-        {playing && r && <span className="round">{r.mod !== 'none' ? MODS[r.mod].name : ROUND[r.kind].name}<i>Runde {s.idx + 1} von {s.plan.length}</i><i>{s.waiting?.length ? `${s.waiting.map((p) => p.name).join(', ')} gleich dabei` : `Mitspielen: ${code}`}</i></span>}
+        {playing && r && <span className="round">{s.nade ? 'Granate' : r.mod !== 'none' ? MODS[r.mod].name : ROUND[r.kind].name}<i>Runde {s.idx + 1} von {s.plan.length}</i><i>{s.waiting?.length ? `${s.waiting.map((p) => p.name).join(', ')} gleich dabei` : `Mitspielen: ${code}`}</i></span>}
         <span className="tools">
           {playing && <button onClick={host.pause} aria-label={s.pausedLeft !== null ? 'Weiter' : 'Pause'} title="Leertaste">{s.pausedLeft !== null ? <Play /> : <Pause />}</button>}
           {playing && <button onClick={host.skip} aria-label="Überspringen" title="Pfeil rechts"><SkipForward /></button>}

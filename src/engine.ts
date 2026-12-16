@@ -1,6 +1,7 @@
 import { check, drunk, norm } from './text'
 export { check, norm }
 import { PROMPTS } from './prompts'
+import { BOMBS } from './begriffe'
 import { findIn, LIST_MISSES, LIST_NEED, LISTS } from './lists'
 import { CATS, options, QUESTIONS, quick, solution, type Question } from './questions'
 
@@ -23,6 +24,7 @@ export type Phase =
   | 'buzz' | 'say' | 'judge' | 'vote' | 'voted' | 'debts' | 'final'
   | 'lie' | 'bid' | 'sold' | 'blitz' | 'poll' | 'liste'
   | 'bank' | 'aim' | 'shot' | 'order'
+  | 'granate' | 'heiss' | 'boom'
 
 export interface Player {
   id: string
@@ -123,6 +125,7 @@ export interface Settings {
   off: Kind[]
   /** Flinte abschaltbar */
   gun?: boolean
+  nade?: boolean
   passes: 1 | 2 | 3
   lives: 1 | 2
 }
@@ -141,6 +144,10 @@ export interface State {
   /** Wer schießt auf wen (`by` ist beim Kopfgeld der Sheriff), und in welcher Runde zuletzt geschossen wurde */
   gun?: { by: string; at: string | null; amt: number }
   lastShot?: number
+  /** Granate: wer sie hat, welche Kategorie (`li` in BOMBS), was schon genannt wurde, letzter Versuch, Sekunden je Zug, „Zählt doch“-Stimmen */
+  nade?: { at: string; li: number; used: string[]; last: { by: string; text: string; ok: boolean; dup?: boolean } | null; secs: number; votes: string[]; amt: number }
+  /** Wann heute noch eine Granate kommt, als Anteil der Partie */
+  nades?: number[]
   /** Jemand hat sich verzockt oder Geld geliehen: Der Don ist unterwegs */
   heat?: boolean
   /** Runden, in denen Sheriff, Don oder Barkeeper da waren */
@@ -193,6 +200,10 @@ export const STREAK = 3
 export const LOOT = 100
 /** So viele Runden ist die Flinte danach leer */
 const RELOAD = 3
+/** So viel kostet es, wenn die Granate bei einem hochgeht */
+export const NADE = 150
+/** Sekunden für den ersten Begriff; mit jeder richtigen Antwort wird es etwas knapper */
+const FUSE = { from: 15, less: 0.5, min: 5 }
 /** Name des Schützen beim Kopfgeld */
 export const SHERIFF = 'sheriff'
 /** Schutzgeld: So viel kostet eine falsche Antwort */
@@ -396,7 +407,7 @@ function pick(s: State, rng: Rng, want: number[], fits: (q: Question) => boolean
 const SECS: Partial<Record<Phase, number>> = {
   title: 4.5, stake: 15, quote: 4.2, bet: 40, lift: 7, answer: 30, reveal: 8, payout: 7, double: 12,
   buzz: 25, say: 15, judge: 12, vote: 25, voted: 5, lie: 50, bid: 30, sold: 5, blitz: 60, poll: 30, liste: 60,
-  bank: 6.5, aim: 15, shot: 8, order: 14,
+  bank: 6.5, aim: 15, shot: 8, order: 14, granate: 8, boom: 8,
 }
 const isOpen = (x: Question) => !x.opts && x.tol === undefined
 /** „Der Dümmste fliegt“: leichte offene Fragen und als einzige Runde auch Trickfragen */
@@ -431,7 +442,7 @@ function pickPrompt(s: State, rng: Rng): string {
 function pickList(s: State, rng: Rng): number {
   let free = LISTS.map((_, i) => i).filter((i) => !s.used.includes(-1001 - i))
   if (!free.length) {
-    s.used = s.used.filter((i) => i > -1001)
+    s.used = s.used.filter((i) => i > -1001 || i <= -5001)
     free = LISTS.map((_, i) => i)
   }
   const i = free[Math.floor(rng() * free.length)]
@@ -449,7 +460,9 @@ function go(s: State, phase: Phase, now: number, secs = SECS[phase]) {
 export function start(s: State, now: number, rng: Rng) {
   if (s.players.length < 2) return
   s.players.forEach((p) => Object.assign(p, { chips: START_CHIPS, loans: [], bets: 0, hits: 0, answered: 0, right: 0, streak: 0, flops: 0, }))
-  Object.assign(s, { guest: undefined, hold: undefined, gun: undefined, lastShot: undefined, visits: [], heat: false })
+  Object.assign(s, { guest: undefined, hold: undefined, gun: undefined, lastShot: undefined, visits: [], heat: false, nade: undefined })
+  // Ein- oder zweimal, in einer kurzen Partie nur einmal
+  s.nades = [0.2 + rng() * 0.3, ...(s.settings.length > 2 && rng() < 0.6 ? [0.65 + rng() * 0.25] : [])]
   s.log = []
   s.plan = makePlan(s, rng)
   s.idx = -1
@@ -611,7 +624,7 @@ const isBlindBet = (r: Round) => r.mod === 'blind' || r.kind === 'duel' || r.kin
 export function questionVisible(s: State): boolean {
   const r = s.r
   if (!r) return false
-  if (s.phase === 'title' || s.phase === 'stake' || s.phase === 'quote' || s.phase === 'order' || s.phase === 'double' || s.phase === 'bid' || s.phase === 'sold' || s.phase === 'bank' || s.phase === 'aim' || s.phase === 'shot') return false
+  if (s.phase === 'title' || s.phase === 'stake' || s.phase === 'quote' || s.phase === 'order' || s.phase === 'double' || s.phase === 'bid' || s.phase === 'sold' || s.phase === 'bank' || s.phase === 'aim' || s.phase === 'shot' || s.phase === 'granate' || s.phase === 'heiss' || s.phase === 'boom') return false
   if (s.phase === 'bet' || s.phase === 'lift') return !isBlindBet(r)
   return s.phase !== 'vote' && s.phase !== 'voted' && !(r.kind === 'dumm' && s.phase === 'payout')
 }
@@ -918,8 +931,57 @@ function roundOver(s: State, now: number, rng: Rng) {
       return go(s, 'aim', now)
     }
   }
+  if (s.settings.nade !== false && s.nades?.length && s.idx < s.plan.length - 1 && s.idx + 1 >= s.nades[0] * s.plan.length && here(s).length >= 2) {
+    s.nades.shift()
+    s.nade = { at: shuffle(here(s), rng)[0], li: pickBomb(s, rng), used: [], last: null, secs: FUSE.from, votes: [], amt: 0 }
+    return go(s, 'granate', now)
+  }
   invite(s)
   nextRound(s, now, rng)
+}
+export const bombOf = (s: State) => BOMBS[s.nade!.li]
+/** Reihum: der Nächste am Tisch, der da ist */
+export function nextHand(s: State): string {
+  const n = s.players.length, i = s.players.findIndex((p) => p.id === s.nade!.at)
+  for (let k = 1; k < n; k++) if (s.players[(i + k) % n].online) return s.players[(i + k) % n].id
+  return s.nade!.at
+}
+/** Kategorie für die Granate; benutzte stehen ab −5001 in `used`. */
+function pickBomb(s: State, rng: Rng): number {
+  let free = BOMBS.map((_, i) => i).filter((i) => !s.used.includes(-5001 - i))
+  if (!free.length) {
+    s.used = s.used.filter((i) => i > -5001)
+    free = BOMBS.map((_, i) => i)
+  }
+  const i = free[Math.floor(rng() * free.length)]
+  s.used.push(-5001 - i)
+  return i
+}
+/** Wie `findIn`, versteht aber auch Mehrzahl und Einzahl („Hunde“ für „Hund“). */
+export function findBomb(l: (typeof BOMBS)[0], text: string): number {
+  const t = text.trim().toLowerCase(), flat = t.replace(/äu/g, 'au').replace(/ä/g, 'a').replace(/ö/g, 'o').replace(/ü/g, 'u')
+  const forms = (w: string) => [w, ...['e', 'n', 's', 'en', 'er'].filter((y) => w.endsWith(y) && w.length - y.length > 2).map((y) => w.slice(0, -y.length)), w + 'e', w + 'n']
+  const exact = (x: string) => l.a.findIndex((a) => a.some((y) => norm(y) === norm(x)))
+  const first = findIn(l, text)
+  if (first >= 0) return first
+  // Umlaut-Mehrzahl („Mäuse“, „Äpfel“) nur genau, sonst rät es zu wild
+  for (const x of forms(t)) { const i = findIn(l, x); if (i >= 0) return i }
+  if (flat !== t) for (const x of forms(flat)) { const i = exact(x); if (i >= 0) return i }
+  return -1
+}
+/** Begriff zählt: merken und die Granate an den Nächsten geben, der etwas weniger Zeit hat. */
+function named(s: State, now: number, rng: Rng) {
+  const g = s.nade!
+  g.used.push(g.last!.text)
+  g.votes = []
+  if (g.used.length >= bombOf(s).a.length) {
+    // Alles gesagt: Blindgänger
+    s.nade = undefined
+    return nextRound(s, now, rng)
+  }
+  g.at = nextHand(s)
+  g.secs = Math.max(FUSE.min, g.secs - FUSE.less)
+  go(s, 'heiss', now, g.secs)
 }
 /** Sheriff, Don oder Barkeeper: kommt, wer einen Anlass hat und am seltensten da war. */
 function invite(s: State) {
@@ -1036,7 +1098,7 @@ export function advance(s: State, now: number, rng: Rng) {
       if (r.kind !== 'kopfgeld' || r.ok[id]) return afterReveal(s, now, rng)
       // Erst knallt es, dann wird abgerechnet
       s.gun = { by: SHERIFF, at: id, amt: Math.min(r.price, Math.max(0, P(s, id).chips)) }
-      return go(s, 'shot', now, 6.5)
+      return go(s, 'shot', now, 9)
     }
     case 'payout': return afterPayout(s, now, rng)
     case 'double': return roundOver(s, now, rng)
@@ -1054,6 +1116,17 @@ export function advance(s: State, now: number, rng: Rng) {
       invite(s)
       return nextRound(s, now, rng)
     }
+    case 'granate':
+      return go(s, 'heiss', now, s.nade!.secs)
+    case 'heiss': {
+      const p = P(s, s.nade!.at)
+      s.nade!.amt = Math.min(NADE, Math.max(0, p.chips))
+      p.chips -= s.nade!.amt
+      return go(s, 'boom', now)
+    }
+    case 'boom':
+      s.nade = undefined
+      return nextRound(s, now, rng)
     case 'bank': {
       const h = s.hold!
       go(s, h.phase, now, Math.max(8, h.left / 1000))
@@ -1076,7 +1149,14 @@ export function advance(s: State, now: number, rng: Rng) {
   }
 }
 export function tick(s: State, now: number, rng: Rng): boolean {
-  if (s.until === null || s.pausedLeft !== null || now < s.until) return false
+  if (s.until === null || s.pausedLeft !== null) return false
+  // Wer gerade die Verbindung verliert, wirft die Granate von selbst weiter
+  if (s.phase === 'heiss' && now < s.until && !P(s, s.nade!.at).online && here(s).length) {
+    s.nade!.at = nextHand(s)
+    go(s, 'heiss', now, s.nade!.secs)
+    return true
+  }
+  if (now < s.until) return false
   advance(s, now, rng)
   return true
 }
@@ -1193,6 +1273,16 @@ export function act(s: State, pid: string, m: Msg, now: number, rng: Rng): boole
       if (online(s, s.players.map((p) => p.id)).every((i) => r.polls[i])) advance(s, now, rng)
       return true
     case 'answer': {
+      if (s.phase === 'heiss') {
+        const g = s.nade!, text = String(m.text).trim().slice(0, 40)
+        if (g.at !== pid || !norm(text)) return false
+        const i = findBomb(BOMBS[g.li], text), term = i < 0 ? text : BOMBS[g.li].a[i][0]
+        const dup = g.used.some((x) => norm(x) === norm(term))
+        g.votes = []
+        g.last = { by: pid, text: term, ok: i >= 0 && !dup, dup }
+        if (g.last.ok) named(s, now, rng)
+        return true
+      }
       if (s.phase === 'liste') {
         const text = String(m.text).trim().slice(0, 60)
         if (r.who[0] !== pid || m.n !== r.count || !norm(text)) return false
@@ -1258,6 +1348,16 @@ export function act(s: State, pid: string, m: Msg, now: number, rng: Rng): boole
       return true
     }
     case 'override': {
+      if (s.phase === 'heiss') {
+        const g = s.nade!
+        if (!g.last || g.last.ok || g.last.dup || g.at === pid || g.votes.includes(pid)) return false
+        g.votes.push(pid)
+        if (g.votes.length * 2 > here(s).filter((i) => i !== g.at).length) {
+          g.last = { ...g.last, ok: true }
+          named(s, now, rng)
+        }
+        return true
+      }
       if (r.kind === 'liste') {
         if ((s.phase !== 'liste' && s.phase !== 'reveal') || !missOpen(r) || r.who[0] === pid || r.overrides.includes(pid)) return false
         r.overrides.push(pid)
@@ -1311,6 +1411,7 @@ export interface View {
   /** Zu wem der Bankvogel gerade kommt */
   guest: string | null
   gun: { by: string; at: string | null; amt: number } | null
+  nade: { at: string; next: string; amt: number; what: string; n: number; last: { by: string; text: string; ok: boolean; dup?: boolean } | null; voted: boolean } | null
   streak: number
   full: boolean
   phase: Phase
@@ -1343,7 +1444,7 @@ export function viewFor(s: State, pid: string | null, now: number): View {
   const q = r ? QUESTIONS[r.q] : null
   const open = s.phase === 'reveal' || s.phase === 'payout' || s.phase === 'judge'
   return {
-    you: s.players.some((p) => p.id === pid) ? pid : null, waits: !!s.waiting?.some((p) => p.id === pid), guest, gun: s.gun ?? null, streak: self?.streak ?? 0, full: s.players.length >= MAX_PLAYERS, phase: s.phase,
+    you: s.players.some((p) => p.id === pid) ? pid : null, waits: !!s.waiting?.some((p) => p.id === pid), guest, gun: s.gun ?? null, nade: s.nade ? { at: s.nade.at, next: nextHand(s), amt: s.nade.amt, what: bombOf(s).q, n: s.nade.used.length, last: s.nade.last, voted: !!pid && s.nade.votes.includes(pid) } : null, streak: self?.streak ?? 0, full: s.players.length >= MAX_PLAYERS, phase: s.phase,
     left: s.pausedLeft ?? (s.until === null ? null : Math.max(0, s.until - now)),
     paused: s.pausedLeft !== null,
     players: s.players.map((p) => ({ id: p.id, name: p.name, color: p.color, photo: '', online: p.online, chips: p.chips, lives: p.lives, debt: debt(p), loans: p.loans.length })),

@@ -24,10 +24,11 @@ Liste und Mindestspielerzahl: `SPECIALS` in `engine.ts`, Namen und Erklärung: `
 
 Kommen nicht nach Plan, sondern wenn am Tisch etwas passiert (`invite` in `engine.ts`): je Figur höchstens zweimal pro Partie (kurz: einmal), dazwischen mindestens `VISIT_GAP` Runden. In der Lobby abschaltbar.
 
-- **Sheriff** (`kopfgeld`): wenn jemand klar führt (`LEAD`). Weiß der Gejagte die Antwort, bekommt er 300, sonst wird geschossen und er verliert 20 % an alle, die dagegen gewettet haben. Nie zweimal derselbe Spieler, Pause = Spielerzahl plus 3 Runden (`sheriffGap`, Tims Vorgabe: darf niemanden dauerhaft treffen).
+- **Sheriff** (`kopfgeld`): wenn jemand klar führt (`LEAD`). Weiß der Gejagte die Antwort, bekommt er 300, sonst wird geschossen und er verliert 20 % an alle, die dagegen gewettet haben. Der Schuss ist ein Revolver-Duell mit Zeitlupe (`call` in `stage.ts`, Kameras `iron` und `bullet`). Nie zweimal derselbe Spieler, Pause = Spielerzahl plus 3 Runden (`sheriffGap`, Tims Vorgabe: darf niemanden dauerhaft treffen).
 - **Don Krähone** (`don`): nach verlorenem All-in oder Kredit, sonst einmal im letzten Drittel. Eine Frage für alle, Falsche zahlen Schutzgeld an die Richtigen.
 - **Barkeeper** (`schnaps`): hilft dem Pechvogel (drei verlorene Wetten in Folge oder weit zurück). Er bestellt Wasser, Schnaps oder Doppelten (`DRINKS`): je härter, desto unleserlicher die Frage und desto mehr Trinkgeld. Falsch kostet nichts, die anderen wetten.
 - **Bankvogel** bei jedem Kredit. **Schrotflinte** für drei richtige Wetten in Folge.
+- **Granate** (`nade`, Phasen `granate`, `heiss`, `boom`): zufällig ein- bis zweimal pro Partie zwischen zwei Runden, in der Lobby abschaltbar. Eine Kategorie wird genannt, reihum tippt jeder am Handy einen passenden Begriff, jeder Begriff zählt nur einmal. Die Zeit startet bei 15 Sekunden und wird mit jeder richtigen Antwort eine halbe Sekunde kürzer, mindestens 5 (`FUSE`). Wer es nicht schafft, explodiert und verliert 150 Chips (`NADE`). Fehlt ein richtiger Begriff, kann die Mehrheit der anderen ihn gelten lassen. Kategorien: `begriffe.ts`, mindestens 30 Einträge, Format wie `lists.ts`.
 - **Keine Sterne:** Waren als zweite Wertung gebaut, Tim wollte sie wieder raus. Es zählen nur Chips.
 - **Sitzordnung:** Alle sitzen rundum mit gleichem Abstand, egal wie viele (`stage.ts`, Tims Vorgabe). Deshalb schaut die Kamera bei Übersichten von weiter oben.
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { acceptMiss, act, advance, ranking, rangeOf, SPECIALS, type Kind, check, solves, debt, flip, join, loanCost, mergeStats, newState, P, profit, quotesFor, start, tick, viewFor, type State } from './engine'
+import { findBomb, acceptMiss, act, advance, ranking, rangeOf, SPECIALS, type Kind, check, solves, debt, flip, join, loanCost, mergeStats, newState, P, profit, quotesFor, start, tick, viewFor, type State } from './engine'
+import { BOMBS } from './begriffe'
 import { botStep } from './bots'
 import { findIn, LISTS } from './lists'
 import { CATS, options, QUESTIONS, quick, type Question } from './questions'
@@ -454,4 +455,74 @@ it('Nachzügler sitzen ab der nächsten Runde am Tisch, Gegangene halten niemand
     expect(s.phase).toBe('final')
     expect(turns).toContain('e')
   }
+})
+
+describe('Granate', () => {
+  const hot = (n: number, seed = 1) => {
+    const [s, rng] = game(n, seed)
+    let t = 0
+    while (s.phase !== 'heiss' && t < 4e7) { t += 500; tick(s, t, rng); botStep(s, s.players.map((p) => p.id), t, rng) }
+    return [s, rng, t] as const
+  }
+  it('reihum, jeder Begriff nur einmal, die Zeit wird knapper, und wer nichts weiß, zahlt', () => {
+    const [s, rng, t] = hot(5)
+    s.nade!.li = BOMBS.findIndex((x) => x.q === 'Automarken')
+    Object.assign(s.nade!, { used: [], last: null, secs: 15 })
+    const say = (text: string) => act(s, s.nade!.at, { t: 'answer', text }, t, rng)
+    const a = s.nade!.at, i = s.players.findIndex((p) => p.id === a), b = s.players[(i + 1) % 5].id, c = s.players[(i + 2) % 5].id
+    expect(act(s, b, { t: 'answer', text: 'BMW' }, t, rng)).toBe(false)
+    expect(say('Banane')).toBe(true)
+    expect(s.nade!.at).toBe(a)
+    say('Volkswagen')
+    expect(s.nade!.at).toBe(b)
+    expect(s.until! - t).toBe(14500)
+    say('vw')
+    expect(s.nade!.last!.dup).toBe(true)
+    expect(s.nade!.at).toBe(b)
+    // Die anderen winken ein fehlendes Wort durch: mehr als die Hälfte muss mitmachen
+    say('Phantasiewagen')
+    expect(act(s, b, { t: 'override' }, t, rng)).toBe(false)
+    for (const p of s.players.filter((p) => p.id !== b).slice(0, 3)) act(s, p.id, { t: 'override' }, t, rng)
+    expect(s.nade!.at).toBe(c)
+    const was = s.players.map((p) => p.chips)
+    advance(s, t, rng)
+    expect(s.phase).toBe('boom')
+    s.players.forEach((p, k) => expect(p.chips).toBe(p.id === c ? Math.max(Math.min(was[k], 0), was[k] - 150) : was[k]))
+    advance(s, t, rng)
+    expect(s.nade).toBeUndefined()
+  })
+  it('wer weg ist, hält sie nicht fest', () => {
+    const [s, rng, t] = hot(3)
+    const a = s.nade!.at, next = viewFor(s, a, t).nade!.next
+    P(s, a).online = false
+    s.until = t + 9e5
+    tick(s, t + 100, rng)
+    expect(s.nade!.at).toBe(next)
+  })
+  it('Kategorien sind lang genug, eindeutig und verstehen Einzahl und Mehrzahl', () => {
+    const bad: string[] = []
+    for (const l of BOMBS) {
+      expect(CATS[l.c], l.q).toBeTruthy()
+      expect(l.a.length, l.q).toBeGreaterThanOrEqual(30)
+      l.a.forEach((x, i) => x.forEach((y) => { const k = findBomb(l, y); if (k !== i) bad.push(`${l.q}: ${y} → ${l.a[k]?.[0]}`) }))
+    }
+    expect(bad).toEqual([])
+    const by = (x: string) => BOMBS.find((l) => l.q.includes(x))!
+    for (const [l, w] of [['Fell', 'Hunde'], ['Fell', 'mäuse'], ['Obst', 'Äpfel'], ['Küche', 'Teller'], ['Europa', 'frankreich'], ['Vögel', 'Spatzen'], ['Automarken', 'mercedes benz']]) expect(findBomb(by(l), w), w).toBeGreaterThanOrEqual(0)
+    expect(findBomb(by('Automarken'), 'Banane')).toBe(-1)
+  })
+  it('kommt ein- oder zweimal pro Partie und lässt sich abschalten', () => {
+    for (let seed = 1; seed <= 12; seed++) for (const off of [false, true]) {
+      const [s, rng] = game(2 + (seed % 9), seed)
+      s.settings.nade = !off
+      let t = 0, n = 0, seq = -1
+      while (s.phase !== 'final' && t < 4e7) {
+        t += 1000; tick(s, t, rng); botStep(s, s.players.map((p) => p.id), t, rng)
+        if (s.seq !== seq) { seq = s.seq; if (s.phase === 'granate') n++ }
+      }
+      expect(s.phase).toBe('final')
+      if (off) expect(n).toBe(0)
+      else { expect(n).toBeGreaterThanOrEqual(1); expect(n).toBeLessThanOrEqual(2) }
+    }
+  }, 60000)
 })

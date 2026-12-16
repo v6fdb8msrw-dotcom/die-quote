@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { acceptMiss, act, advance, rangeOf, SPECIALS, type Kind, check, solves, debt, flip, join, loanCost, mergeStats, newState, P, profit, quotesFor, start, tick, viewFor, type State } from './engine'
 import { botStep } from './bots'
 import { findIn, LISTS } from './lists'
-import { CATS, options, QUESTIONS, quick } from './questions'
+import { CATS, options, QUESTIONS, quick, type Question } from './questions'
 
 const seeded = (n: number) => () => ((n = (n * 1664525 + 1013904223) >>> 0) / 2 ** 32)
 function game(n: number, seed = 1): [State, () => number] {
@@ -329,4 +329,40 @@ describe('Ganze Partien', () => {
     for (; s.phase !== 'final' && i < 5000; i++) advance(s, i, rng)
     expect(s.phase).toBe('final')
   })
+})
+
+it('Nachname reicht, aber nur bei Fragen nach Menschen', () => {
+  const ask = (q: string, a: string[], alt?: string[]) => ({ c: 'musik', d: 1, q, a, alt }) as Question
+  expect(solves('Jackson', ask('Wer sang „Thriller“?', ['Michael Jackson']))).toBe(true)
+  expect(solves('carey', ask('Wer spielt die Hauptrolle in „Die Maske“?', ['Jim Carrey']))).toBe(true)
+  expect(solves('Schumacher', ask('Wer gewann?', ['Michael Schumacher'], ['Ralf Schumacher']))).toBe(false)
+  expect(solves('York', ask('In welcher Stadt steht die Freiheitsstatue?', ['New York']))).toBe(false)
+})
+it('Nachzügler sitzen ab der nächsten Runde am Tisch, Gegangene halten niemanden auf', () => {
+  for (let seed = 1; seed < 25; seed++) {
+    let x = seed
+    const rng = () => ((x = (x * 16807) % 2147483647) - 1) / 2147483646
+    const s = newState()
+    for (const i of ['a', 'b', 'c', 'd']) join(s, i, i, '')
+    start(s, 0, rng)
+    let t = 0
+    const ids = ['a', 'b', 'c', 'd', 'e']
+    expect(join(s, 'e', 'Eva', '')).toBe('e')
+    expect(viewFor(s, 'e', 0)).toMatchObject({ you: null, waits: true })
+    const turns = new Set<string>()
+    while (s.phase !== 'final' && t < 4e7) {
+      t += 1000
+      if (s.idx === 3) P(s, 'b').online = false
+      if (s.idx > 4 && s.phase === 'title') {
+        expect(s.players.length).toBe(5)
+        expect(s.r!.who).not.toContain('b')
+        s.r!.who.forEach((i) => turns.add(i))
+      }
+      tick(s, t, rng)
+      botStep(s, ids.filter((i) => P(s, i)?.online), t, rng)
+      for (const i of ids) viewFor(s, i, t)
+    }
+    expect(s.phase).toBe('final')
+    expect(turns).toContain('e')
+  }
 })

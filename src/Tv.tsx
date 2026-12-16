@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Heart, Maximize, Pause, Play, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import QRCode from 'qrcode'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { LIST_PAY, LIST_RANGES, missOpen, answering, bettors, bluffOrder, closest, debt, dummTurn, elected, isSingle, nearPot, num, off, pollCount, PRIZE, questionVisible, RANGES, ranking, revealOrder, SPECIALS, teamOf, type Player, type State } from './engine'
+import { LIST_PAY, LIST_RANGES, missOpen, answering, bettors, bluffOrder, closest, debt, dummTurn, elected, isSingle, minutes, nearPot, num, off, pollCount, PRIZE, questionVisible, RANGES, ranking, revealOrder, SPECIALS, teamOf, type Player, type State } from './engine'
 import { LIST_MISSES, LIST_NEED, LISTS } from './lists'
 import { code, getSnap, host, now, subscribe } from './host'
 import { joinBase, LOCAL } from './net'
@@ -32,7 +32,7 @@ function Plate({ s, p, stage }: { s: State; p: Player; stage: Stage | null }) {
     <div className={`plate ${p.online ? '' : 'off'} ${team ? 'team' + team : ''}`} ref={(el) => { if (el) stage?.plates.set(p.id, el); else stage?.plates.delete(p.id) }}>
       {p.photo && <Avatar p={p} />}
       <span className="who"><b>{p.name}</b>
-        {r?.kind === 'dumm' ? <span className="lives">{Array.from({ length: s.settings.lives }, (_, i) => <Heart key={i} className={i < p.lives ? '' : 'gone'} />)}</span>
+        {r?.kind === 'dumm' ? <span className="lives">{Array.from({ length: r.lives ?? s.settings.lives }, (_, i) => <Heart key={i} className={i < p.lives ? '' : 'gone'} />)}</span>
           : s.phase === 'lobby' ? <span className="sub">{LOOKS[p.color]}</span>
             : <span className="chips"><Chip color={COLORS[p.color]} /><Count n={p.chips} /></span>}
         {p.loans.length > 0 && <span className="debt">{p.loans.length === 1 ? 'Schuldschein' : p.loans.length + ' Schuldscheine'}</span>}
@@ -111,7 +111,7 @@ function LobbyBar({ s, onStart }: { s: State; onStart: () => void }) {
   )
   return (
     <motion.div className="bar" initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 80, opacity: 0 }}>
-      <label>Partie<span className="seg">{opt('length', 2, 'Kurz')}{opt('length', 3, 'Normal')}{opt('length', 4, 'Lang')}</span></label>
+      <label>{s.players.length < 2 ? 'Partie' : `Partie, etwa ${minutes(s)} Min.`}<span className="seg">{opt('length', 2, 'Kurz')}{opt('length', 3, 'Normal')}{opt('length', 4, 'Lang')}</span></label>
       <label>Spezialrunden<span className="seg"><button aria-expanded={open} onClick={() => setOpen(!open)}>{SPECIALS.length - x.off.length} von {SPECIALS.length} an</button></span></label>
       <AnimatePresence>{open && (
         <motion.div className="specials" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 14 }}>
@@ -121,7 +121,7 @@ function LobbyBar({ s, onStart }: { s: State; onStart: () => void }) {
           })}
           <div className="more">
             <button className="ghost" onClick={() => host.settings({ off: x.off.length ? [] : SPECIALS.map(([k]) => k) })}>{x.off.length ? 'Alle an' : 'Alle aus'}</button>
-            {!x.off.includes('dumm') && <><label>Dümmster: Fragerunden<span className="seg">{opt('passes', 1, '1')}{opt('passes', 2, '2')}{opt('passes', 3, '3')}</span></label><label>Leben<span className="seg">{opt('lives', 1, '1')}{opt('lives', 2, '2')}</span></label></>}
+            {!x.off.includes('dumm') && <><label>Dümmster (bei vielen kürzer): Runden<span className="seg">{opt('passes', 1, '1')}{opt('passes', 2, '2')}{opt('passes', 3, '3')}</span></label><label>Leben<span className="seg">{opt('lives', 1, '1')}{opt('lives', 2, '2')}</span></label></>}
           </div>
         </motion.div>
       )}</AnimatePresence>
@@ -503,7 +503,7 @@ export function Tv() {
     <main ref={root} className={'tv ' + (intro ? 'intro' : s.phase)}>
       <header>
         <span className="brand">{s.phase !== 'lobby' && 'Die Quote'}</span>
-        {playing && r && <span className="round">{r.mod !== 'none' ? MODS[r.mod].name : ROUND[r.kind].name}<i>Runde {s.idx + 1} von {s.plan.length}</i></span>}
+        {playing && r && <span className="round">{r.mod !== 'none' ? MODS[r.mod].name : ROUND[r.kind].name}<i>Runde {s.idx + 1} von {s.plan.length}</i><i>{s.waiting?.length ? `${s.waiting.map((p) => p.name).join(', ')} gleich dabei` : `Mitspielen: ${code}`}</i></span>}
         <span className="tools">
           {playing && <button onClick={host.pause} aria-label={s.pausedLeft !== null ? 'Weiter' : 'Pause'} title="Leertaste">{s.pausedLeft !== null ? <Play /> : <Pause />}</button>}
           {playing && <button onClick={host.skip} aria-label="Überspringen" title="Pfeil rechts"><SkipForward /></button>}

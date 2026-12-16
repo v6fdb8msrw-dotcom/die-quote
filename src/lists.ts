@@ -110,10 +110,10 @@ export function findIn(l: List, text: string): number {
   const last = (x: string) => x.trim().split(/\s+/).at(-1)!
   const t = norm(text)
   if (!t) return -1
-  const person = (x: string[]) => (['sport', 'welt', 'film'].includes(l.c) && /^[^\d]+ /.test(x[0]) ? [last(x[0])] : [])
+  const person = (x: string[]) => ((['sport', 'welt', 'film'].includes(l.c) || /Stars|Rapper|Sänger/.test(l.q)) && /^[^\d]+ /.test(x[0]) ? [last(x[0])] : [])
   const tests: ((x: string[]) => boolean)[] = [
     (x) => x.some((y) => norm(y) === t),
-    (x) => person(x).some((y) => y.length > 3 && norm(y) === t),
+    (x) => person(x).some((y) => y.length > 2 && norm(y) === t),
     (x) => check(text, x),
     (x) => person(x).some((y) => y.length > 4 && check(text, [y])),
     (x) => l.c !== 'erde' && last(text) !== text.trim() && last(text).length > 4 && x.some((y) => norm(y) === norm(last(text))),

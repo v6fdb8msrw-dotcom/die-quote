@@ -34,6 +34,8 @@ export function Phone({ code }: { code: string }) {
   const link = useRef<Link | null>(null)
   const hostId = useRef<string | undefined>(undefined)
   const joined = useRef(get('in') === code)
+  const heard = useRef(0)
+  const [slow, setSlow] = useState(false)
   const hello = (name = get('name'), photo = get('photo')) => link.current?.send({ id: myId(), m: { t: 'hello', name, photo } }, hostId.current)
   useEffect(() => {
     link.current = connect(code, {
@@ -53,9 +55,10 @@ export function Phone({ code }: { code: string }) {
         }
         if (!d.v) return
         hostId.current = from
+        heard.current = Date.now()
         setLost(false)
         setView(d.v)
-        if (d.v.you) {
+        if (d.v.you || d.v.waits) {
           setErr('')
           joined.current = true
           put('in', code)
@@ -64,11 +67,27 @@ export function Phone({ code }: { code: string }) {
     })
     return () => link.current?.leave()
   }, [code])
+  // Der Fernseher meldet sich alle vier Sekunden. Bleibt es still (Handy war gesperrt, WLAN gewechselt), neu verbinden.
+  useEffect(() => {
+    const begin = Date.now()
+    let awake = begin
+    const wake = () => { if (!document.hidden) awake = Date.now() }
+    document.addEventListener('visibilitychange', wake)
+    const t = setInterval(() => {
+      const now = Date.now()
+      if (!heard.current) return setSlow(now - begin > 15000)
+      const quiet = now - Math.max(heard.current, awake - 5000)
+      if (quiet > 9000) setLost(true)
+      if (quiet > 13000 && !document.hidden) location.reload()
+    }, 1000)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', wake) }
+  }, [])
   const ask: Ask = (m) => {
     navigator.vibrate?.(12)
     link.current?.send({ m }, hostId.current)
   }
-  if (!view) return <div className="ph pub"><Backdrop /><div className="wait"><Chip color="#1f6b4a" size="72px" style={{ animation: 'spin 2.4s linear infinite' }} /><h2>Verbinde mit dem Tisch</h2><p>Das dauert meist nur ein paar Sekunden.</p></div></div>
+  if (!view) return <div className="ph pub"><Backdrop /><div className="wait"><Chip color="#1f6b4a" size="72px" style={{ animation: 'spin 2.4s linear infinite' }} /><h2>Verbinde mit dem Tisch</h2>{slow ? <><p>Das dauert zu lange. Ist das Spiel am Fernseher noch offen? Am besten sind alle Geräte im selben WLAN.</p><button className="go" onClick={() => location.reload()}>Neu versuchen</button><button className="ghost wide" onClick={() => location.assign(location.pathname)}>Anderer Code</button></> : <p>Das dauert meist nur ein paar Sekunden.</p>}</div></div>
+  if (view.waits) return <div className="ph pub"><Backdrop /><div className="wait"><h2>Platz ist frei</h2><p>Die Runde läuft noch. Ab der nächsten bist du dabei.</p></div></div>
   if (!view.you) return <JoinForm err={err} onJoin={(n, p) => { put('name', n); put('photo', p); setErr(''); hello(n, p) }} />
   const me = view.players.find((p) => p.id === view.you)!
   const key = [view.phase, view.round, view.r?.turn, view.r?.buzzed, view.r?.score.A, view.r?.score.B, view.phase === 'blitz' && view.r?.count].join()
@@ -193,7 +212,7 @@ function Panel({ v, me, ask }: { v: View; me: View['players'][0]; ask: Ask }) {
     return <Picker me={me} ask={ask} />
   if (v.phase === 'debts') return <Wait t={me.debt ? `Du schuldest der Bank ${fmt(me.debt)}` : 'Du bist schuldenfrei'} p="Jetzt wird abgerechnet." />
   if (v.phase === 'final') {
-    const place = [...v.players].sort((a, b) => b.chips - a.chips).findIndex((p) => p.id === v.you) + 1
+    const place = [...v.players].sort((a, b) => Number(b.online) - Number(a.online) || b.chips - a.chips).findIndex((p) => p.id === v.you) + 1
     return <Wait t={place === 1 ? 'Du hast gewonnen!' : `Platz ${place}`} p={`${fmt(me.chips)} Chips. Deine neuen Quoten gelten ab der nächsten Partie.`} bird={me.color} />
   }
   if (!v.r) return null

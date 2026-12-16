@@ -86,6 +86,9 @@ export interface Round {
   votes: Record<string, string>
   loser: string | null
   lifeLost: string[]
+  /** „Der Dümmste fliegt“: an die Zahl der Leute angepasst */
+  lives?: number
+  passes?: number
   pays: Pay[]
   /** Bluff: wahre und erfundene Antworten; `by` sind die Erfinder, leer heißt wahr oder aus dem Vorrat */
   list: { id: string; text: string; by: string[]; ok: boolean }[]
@@ -118,6 +121,8 @@ export interface State {
   total: number
   pausedLeft: number | null
   players: Player[]
+  /** Nachzügler: kommen zur nächsten Runde an den Tisch */
+  waiting?: Player[]
   settings: Settings
   plan: PlanItem[]
   idx: number
@@ -196,7 +201,16 @@ export function solves(text: string, q: Question): boolean {
     return n !== null && Math.abs(n - Number(q.a[0])) <= q.tol
   }
   // „Deflation“ ist kein Tippfehler von „Inflation“
-  return !q.alt?.some((x) => norm(x) === norm(text)) && check(text, q.a)
+  if (q.alt?.some((x) => norm(x) === norm(text))) return false
+  return check(text, q.a) || check(text, surnames(q))
+}
+/** Wird nach einem Menschen gefragt, genügt der Nachname („Jackson“), solange keine falsche Antwort genauso heißt. */
+const WHO = /^(Wer|Wen|Wem|Wessen|Von wem|Nach wem|Mit wem|Welche Figur|Welche[rs]? (\S+ )?\S*(Schauspieler|Sänger|Rapper|Musiker|Boxer|Torwart|Läufer|Komponist|Maler|kämpfer|Gitarrist|Trainer|Stürmer|Spieler|Star|Quarterback|figur|boss|Präsident|Frau|Darsteller|Regisseur|Moderator|Komiker|Kanzler)(in)?)(?=[\s?]|$)/
+const last = (x: string) => x.trim().split(/\s+/).at(-1)!
+export function surnames(q: Question): string[] {
+  if (!WHO.test(q.q)) return []
+  const taken = (q.alt ?? []).map((x) => norm(last(x)))
+  return q.a.filter((x) => /^\p{Lu}\S* (\S+ )*\p{Lu}\S{2,}$/u.test(x) && !/ (und|oder) /.test(x)).map(last).filter((x) => !taken.includes(norm(x)))
 }
 /** Zahl aus einer getippten Schätzung lesen („1.200 m“ → 1200). */
 export function num(text: string): number | null {
@@ -300,6 +314,13 @@ export function makePlan(s: State, rng: Rng): PlanItem[] {
   return plan
 }
 
+/** Geschätzte Dauer der Partie in Minuten, auf 5 gerundet (mit Testspielern gemessen). */
+export function minutes(s: State): number {
+  const n = s.players.length
+  const sum = makePlan(s, () => 0.5).reduce((a, x) => a + (x.kind === 'dumm' ? 6.5 : 1.15 + n * 0.05), 0)
+  return Math.max(5, Math.round(sum / 5) * 5)
+}
+
 /** Diese Kategorien kommen öfter dran */
 const WEIGHT: Record<string, number> = { sport: 4, autos: 3, erde: 3, musik: 3, film: 3, netz: 2, essen: 2, marken: 2, welt: 2, schule: 2, spruch: 2 }
 function pick(s: State, rng: Rng, want: number[], fits: (q: Question) => boolean = () => true): number {
@@ -383,8 +404,32 @@ export function start(s: State, now: number, rng: Rng) {
   nextRound(s, now, rng)
 }
 
+const here = (s: State) => s.players.filter((p) => p.online).map((p) => p.id)
+/** Wer gegangen ist, hält den Tisch nicht auf: Seine Runden rutschen nach hinten, bis er wieder da ist. */
+function playable(s: State, it: PlanItem): boolean {
+  if (['normal', 'duel', 'blitz', 'liste'].includes(it.kind)) return it.who.every((i) => P(s, i)?.online)
+  return here(s).length >= (SPECIALS.find(([k]) => k === it.kind)?.[1] ?? 2)
+}
+/** Nachzügler setzen sich dazu und bekommen noch eine eigene Runde. */
+function seatWaiting(s: State, rng: Rng) {
+  for (const p of s.waiting ?? []) {
+    s.players.push(p)
+    s.plan.splice(s.idx + 1 + Math.floor(rng() * (s.plan.length - s.idx)), 0, { kind: 'normal', mod: 'none', who: [p.id] })
+  }
+  s.waiting = []
+}
+
 function nextRound(s: State, now: number, rng: Rng) {
   s.idx++
+  if (s.idx < s.plan.length) {
+    seatWaiting(s, rng)
+    // Sind fast alle weg, ist eher die Verbindung gestört: dann nichts umstellen
+    if (here(s).length >= 2) {
+      const k = s.plan.findIndex((it, i) => i >= s.idx && playable(s, it))
+      if (k < 0) s.plan.length = s.idx
+      else if (k > s.idx) s.plan.splice(s.idx, 0, ...s.plan.splice(k, 1))
+    }
+  }
   if (s.idx >= s.plan.length) {
     s.r = null
     const any = s.players.some((p) => p.loans.length)
@@ -392,14 +437,15 @@ function nextRound(s: State, now: number, rng: Rng) {
     return finish(s, now)
   }
   const it = s.plan[s.idx]
-  const ids = s.players.map((p) => p.id)
+  const ids = here(s).length >= 2 ? here(s) : s.players.map((p) => p.id)
+  const everyone = ['all', 'dumm', 'team', 'bluff', 'near', 'wer'].includes(it.kind)
   const mix = shuffle(ids, rng)
   const half = Math.floor(ids.length / 2)
   const mixed = rng() < 0.4 ? [1] : rng() < 0.7 ? [2] : [3]
   const li = it.kind === 'liste' ? pickList(s, rng) : -1
   const q = it.kind === 'wer' || li >= 0 ? 0 : pick(s, rng, LEVEL[it.kind] ?? (it.kind === 'normal' || it.kind === 'auktion' ? mixed : [1, 2]), FITS[it.kind] ?? noGuess)
   const r: Round = {
-    kind: it.kind, mod: it.mod, who: it.who, teams: { A: mix.slice(0, half), B: mix.slice(half, half * 2) },
+    kind: it.kind, mod: it.mod, who: everyone ? ids : it.who, teams: { A: mix.slice(0, half), B: mix.slice(half, half * 2) },
     q, quotes: {}, bets: {}, selfStake: null, typed: {}, ok: {}, insider: null, doubling: 0, doubled: false, overrides: [],
     step: 0, buzzed: null, locked: [], winner: null, score: { A: 0, B: 0 }, count: 1, turn: 0, wrong: [],
     judged: {}, votes: {}, loser: null, lifeLost: [], pays: [],
@@ -407,7 +453,7 @@ function nextRound(s: State, now: number, rng: Rng) {
     li, found: [], miss: [],
   }
   s.r = r
-  if (it.kind === 'normal' || it.kind === 'all') for (const id of it.who) r.quotes[id] = quotesFor(s, id, QUESTIONS[q], it.mod)
+  if (it.kind === 'normal' || it.kind === 'all') for (const id of r.who) r.quotes[id] = quotesFor(s, id, QUESTIONS[q], it.mod)
   if (it.kind === 'duel') {
     // So reihen, wie die beiden von der Tischmitte aus gesehen sitzen: links zuerst
     const at = (id: string) => s.players.findIndex((p) => p.id === id), n = s.players.length
@@ -420,7 +466,7 @@ function nextRound(s: State, now: number, rng: Rng) {
     r.quotes[b] = { yes: quote(1 - w), no: 0 }
   }
   if (it.kind === 'geier') {
-    const id = ranking(s)[0].id
+    const id = ranking(s).find((p) => ids.includes(p.id))!.id
     r.who = [id]
     r.price = Math.max(0, r5(P(s, id).chips * 0.25))
     r.quotes[id] = quotesFor(s, id, QUESTIONS[q], 'none')
@@ -429,10 +475,13 @@ function nextRound(s: State, now: number, rng: Rng) {
   if (it.kind === 'near') for (const id of ids) r.quotes[id] = { yes: clamp(ids.length - 1, 2, 5), no: 0 }
   if (it.kind === 'blitz') RANGES.forEach((x, i) => (r.quotes['b' + i] = { yes: x.yes, no: 0 }))
   if (it.kind === 'liste') LIST_RANGES.forEach((x, i) => (r.quotes['n' + i] = { yes: x.yes[LISTS[li].d - 1], no: 0 }))
-  if (it.kind === 'wer') for (const id of ids) r.quotes[id] = { yes: Math.round(clamp(ids.length * 0.6, 2, 5) * 10) / 10, no: 0 }
+  if (it.kind === 'wer') for (const { id } of s.players) r.quotes[id] = { yes: Math.round(clamp(ids.length * 0.6, 2, 5) * 10) / 10, no: 0 }
   if (it.kind === 'team') r.quotes = { A: { yes: 2, no: 0 }, B: { yes: 2, no: 0 } }
   if (it.kind === 'dumm') {
-    s.players.forEach((p) => (p.lives = s.settings.lives))
+    // Viele Leute: weniger Fragerunden und nur ein Leben, sonst dauert allein diese Runde eine halbe Stunde
+    r.lives = ids.length > 4 ? 1 : s.settings.lives
+    r.passes = Math.min(s.settings.passes, Math.max(1, Math.floor(12 / ids.length)))
+    s.players.forEach((p) => (p.lives = r.lives!))
     for (const id of ids) r.quotes[id] = { yes: Math.max(2, ids.length - 1), no: 0 }
   }
   if (it.mod === 'insider') r.insider = shuffle(ids.filter((i) => !it.who.includes(i)), rng)[0]
@@ -488,7 +537,7 @@ export function targets(s: State, pid: string): string[] {
     const t = teamOf(r, pid)
     return t ? [t] : ['A', 'B']
   }
-  return s.players.map((p) => p.id).filter((i) => i !== pid)
+  return r.who.filter((i) => i !== pid)
 }
 
 const online = (s: State, ids: string[]) => ids.filter((i) => P(s, i)?.online)
@@ -670,7 +719,7 @@ function afterReveal(s: State, now: number, rng: Rng) {
       log(s, id, ok)
       pay(s, id, ok ? PRIZE[QUESTIONS[r.q].d] : -r.price, ok ? 'Frage ersteigert und gewusst' : 'Gebot verloren', ok)
     } else {
-      for (const p of s.players) log(s, p.id, r.ok[p.id])
+      for (const p of s.players) if (r.typed[p.id] !== undefined) log(s, p.id, r.ok[p.id])
       const knew = bettors(s).filter((i) => r.ok[i])
       if (ok) pay(s, id, Math.max(100, r.price), 'Beute verteidigt', true)
       else if (knew.length && r.price) {
@@ -768,7 +817,7 @@ function afterJudge(s: State, now: number, rng: Rng) {
   const n = r.who.length
   const passDone = r.turn % n === 0
   // Nach den vollen Fragerunden wird abgestimmt; war alles richtig, geht es reihum weiter
-  if (passDone && r.turn >= n * s.settings.passes && r.wrong.length) {
+  if (passDone && r.turn >= n * (r.passes ?? s.settings.passes) && r.wrong.length) {
     const cand = [...new Set(r.wrong.map((w) => w.pid))]
     if (cand.length === 1) return loseLife(s, now, cand[0])
     r.votes = {}
@@ -800,7 +849,7 @@ function afterVoted(s: State, now: number, rng: Rng) {
   const r = s.r!
   const id = r.loser!
   if (P(s, id).lives > 0) {
-    Object.assign(r, { turn: 0, wrong: [], votes: {}, judged: {}, loser: null })
+    Object.assign(r, { turn: 0, passes: 1, wrong: [], votes: {}, judged: {}, loser: null })
     r.q = pick(s, rng, LEVEL.dumm!, FITS.dumm)
     return go(s, 'say', now)
   }
@@ -809,7 +858,7 @@ function afterVoted(s: State, now: number, rng: Rng) {
     const bet = r.bets[b]
     if (bet && !bet.pass) settleBet(s, b, bet.on === id, r.quotes[bet.on].yes, `${P(s, bet.on).name} fliegt`, false)
   }
-  for (const p of s.players) if (!r.lifeLost.includes(p.id)) pay(s, p.id, 150, 'kein Leben verloren', true)
+  for (const id of r.who) if (!r.lifeLost.includes(id)) pay(s, id, 150, 'kein Leben verloren', true)
   pay(s, id, -Math.min(200, Math.max(0, P(s, id).chips)), 'geflogen', false)
   go(s, 'payout', now, 9)
 }
@@ -822,7 +871,8 @@ function finish(s: State, now: number) {
   s.log = []
   go(s, 'final', now)
 }
-export const ranking = (s: State) => [...s.players].sort((a, b) => b.chips - a.chips || b.hits - a.hits)
+/** Am Ende stehen alle, die noch da sind, vor denen, die gegangen sind. */
+export const ranking = (s: State) => [...s.players].sort((a, b) => (s.phase === 'final' ? Number(b.online) - Number(a.online) : 0) || b.chips - a.chips || b.hits - a.hits)
 
 /** Zeit abgelaufen oder „Weiter“ gedrückt. */
 export function advance(s: State, now: number, rng: Rng) {
@@ -867,7 +917,8 @@ export function togglePause(s: State, now: number) {
 export function join(s: State, id: string, name: string, photo: string): string | null {
   name = name.trim().slice(0, 14)
   if (!name) return null
-  const same = s.players.find((p) => p.id === id)
+  const table = [...s.players, ...(s.waiting ?? [])]
+  const same = table.find((p) => p.id === id)
   if (same) {
     same.online = true
     if (s.phase === 'lobby') same.name = name
@@ -875,15 +926,15 @@ export function join(s: State, id: string, name: string, photo: string): string 
     return id
   }
   // Gleicher Name und gerade getrennt: derselbe Mensch kommt mit neuem Tab zurück
-  const back = s.players.find((p) => nameKey(p.name) === nameKey(name))
+  const back = table.find((p) => nameKey(p.name) === nameKey(name))
   if (back) {
     if (back.online) return null
     back.online = true
     return back.id
   }
-  if (s.phase !== 'lobby' || s.players.length >= MAX_PLAYERS) return null
-  const color = Array.from({ length: MAX_PLAYERS }, (_, i) => i).find((c) => !s.players.some((p) => p.color === c))!
-  s.players.push({ id, name, photo, color, online: true, chips: START_CHIPS, loans: [], lives: 0, bets: 0, hits: 0, answered: 0, right: 0 })
+  if (table.length >= MAX_PLAYERS) return null
+  const color = Array.from({ length: MAX_PLAYERS }, (_, i) => i).find((c) => !table.some((p) => p.color === c))!
+  ;(s.phase === 'lobby' ? s.players : (s.waiting ??= [])).push({ id, name, photo, color, online: true, chips: START_CHIPS, loans: [], lives: 0, bets: 0, hits: 0, answered: 0, right: 0 })
   return id
 }
 
@@ -931,7 +982,7 @@ export function act(s: State, pid: string, m: Msg, now: number, rng: Rng): boole
     case 'lie': {
       const text = String(m.text).trim().replace(/[.!]+$/, '').slice(0, 40)
       if (s.phase !== 'lie' || r.lies[pid] !== undefined || !norm(text)) return false
-      if (check(text, q.a)) {
+      if (solves(text, { ...q, opts: undefined, alt: undefined })) {
         if (!r.nope.includes(pid)) r.nope.push(pid)
         return true
       }
@@ -1065,6 +1116,8 @@ export function flip(s: State, id: string, now: number) {
 
 export interface View {
   you: string | null
+  /** Wartet auf die nächste Runde */
+  waits: boolean
   full: boolean
   phase: Phase
   left: number | null
@@ -1092,7 +1145,7 @@ export function viewFor(s: State, pid: string | null, now: number): View {
   const q = r ? QUESTIONS[r.q] : null
   const open = s.phase === 'reveal' || s.phase === 'payout' || s.phase === 'judge'
   return {
-    you: pid, full: s.players.length >= MAX_PLAYERS, phase: s.phase,
+    you: s.players.some((p) => p.id === pid) ? pid : null, waits: !!s.waiting?.some((p) => p.id === pid), full: s.players.length >= MAX_PLAYERS, phase: s.phase,
     left: s.pausedLeft ?? (s.until === null ? null : Math.max(0, s.until - now)),
     paused: s.pausedLeft !== null,
     players: s.players.map((p) => ({ id: p.id, name: p.name, color: p.color, photo: '', online: p.online, chips: p.chips, lives: p.lives, debt: debt(p), loans: p.loans.length })),

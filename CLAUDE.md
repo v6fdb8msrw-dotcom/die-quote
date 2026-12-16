@@ -33,6 +33,14 @@ Liste und Mindestspielerzahl: `SPECIALS` in `engine.ts`, Namen und Erklärung: `
 - `src/pub/solo.ts`: einzelner 3D-Vogel für die Figurenwahl am Handy. `src/pub/chips.ts`: Chips.
 - Neue Vögel: `BIRD` und `spec` in `figures.ts`, `COLORS`/`LOOKS` in `parts.tsx`, `featherMats` in `stage.ts`, dann `node tools/portraits.mjs`. Handy-Hintergrund: `node tools/backdrop.mjs`.
 
+## Am Spieleabend
+
+- Nachzügler landen in `s.waiting` und sitzen ab der nächsten Runde mit eigener Runde am Tisch (`seatWaiting`). Der Code steht während der Partie oben links.
+- Wer getrennt ist, hält niemanden auf: `playable` schiebt seine Runden nach hinten, Gruppenrunden laufen nur mit Anwesenden (`here`). Gewinnen kann nur, wer noch da ist.
+- „Der Dümmste fliegt“ passt Fragerunden und Leben an die Zahl der Leute an (`r.passes`, `r.lives`), sonst dauert sie bei zehn Leuten über 40 Minuten.
+- Bildschirm bleibt wach (`main.tsx`). Hört ein Handy 13 Sekunden nichts vom Fernseher, lädt es sich neu und setzt sich wieder an seinen Platz (`Phone.tsx`).
+- Bei Fragen nach Menschen genügt der Nachname (`surnames` in `engine.ts`).
+
 ## Testen
 
 - `npm run dev` (Port 5185), `npx tsc --noEmit`, `npx vitest run`, `npx vite build`

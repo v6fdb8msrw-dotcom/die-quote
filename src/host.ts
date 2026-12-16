@@ -85,6 +85,7 @@ export function boot() {
     onLeave: (id) => {
       const pid = peers.get(id)
       peers.delete(id)
+      s.waiting = s.waiting?.filter((x) => x.id !== pid || [...peers.values()].includes(x.id))
       const p = s.players.find((x) => x.id === pid)
       if (p && ![...peers.values()].includes(p.id)) {
         p.online = false
@@ -97,7 +98,7 @@ export function boot() {
       if (m.t === 'hello') {
         const pid = join(s, String(d.id).slice(0, 40), String(m.name), /^data:image\/jpeg;base64,/.test(m.photo) && m.photo.length < 60000 ? m.photo : '')
         peers.set(from, pid ?? '')
-        if (!pid) link!.send({ err: s.phase === 'lobby' ? 'Der Name ist schon vergeben oder der Tisch ist voll.' : 'Die Partie läuft schon. Mit deinem alten Namen kommst du wieder rein.' }, from)
+        if (!pid) link!.send({ err: [...s.players, ...(s.waiting ?? [])].length >= 10 ? 'Der Tisch ist voll. Warst du schon dabei? Dann nimm deinen alten Namen.' : 'Der Name ist schon vergeben.' }, from)
         else sfx.join()
         return changed()
       }
@@ -167,7 +168,7 @@ export const host = {
   },
   /** Zurück an den Tisch: gleiche Leute, neue Quoten. */
   again() {
-    const players = s.players.filter((p) => p.online)
+    const players = [...s.players, ...(s.waiting ?? [])].filter((p) => p.online)
     const n = fresh()
     n.players = players.map((p) => ({ ...p, chips: START_CHIPS, loans: [], lives: 0, bets: 0, hits: 0, answered: 0, right: 0 }))
     s = n

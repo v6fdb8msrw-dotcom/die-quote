@@ -47,6 +47,8 @@ export function botMove(s: State, pid: string, rng: () => number): Msg | null {
       const c = r.wrong.map((w) => w.pid).filter((i) => i !== pid)
       return !r.votes[pid] && c.length ? { t: 'vote', pid: c[Math.floor(rng() * c.length)] } : null
     }
+    case 'aim': { const o = s.players.filter((p) => p.id !== pid); return s.gun?.by === pid ? { t: 'shoot', pid: o[Math.floor(rng() * o.length)].id } : null }
+    case 'order': return r.who[0] === pid ? { t: 'order', n: Math.floor(rng() * 3) } : null
     case 'double': return r.who[0] === pid ? { t: 'double', yes: rng() < 0.5 } : null
   }
   return null

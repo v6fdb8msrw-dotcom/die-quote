@@ -1,7 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { Camera, Check, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { betText, LIST_PAY, missOpen, isAllIn, isSingle, isSolo, LOAN, LOAN_LIMIT, loanCost, nearPot, type Msg, type View } from './engine'
+import { betText, BOUNTY, DRINKS, PROTECTION, SHERIFF, VISITS, LOOT, STREAK, LIST_PAY, missOpen, isAllIn, isSingle, isSolo, LOAN, LOAN_LIMIT, loanCost, nearPot, type Msg, type View } from './engine'
+import { drunk } from './text'
 import { connect, LOCAL, type Link } from './net'
 import { Avatar, Chip, COLORS, Count, fmt, LETTERS, Logo, LOOKS, BIRDS, MODS, q1, ROUND, signed } from './parts'
 
@@ -101,6 +102,7 @@ export function Phone({ code }: { code: string }) {
       </header>
       {lost && <div className="lost">Verbindung zum Tisch verloren. Verbinde neu …</div>}
       {view.paused && <div className="lost">Pause</div>}
+      <AnimatePresence>{view.guest && <motion.div className="guest" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}><div><h2>Der Bankvogel ist da</h2><p>{view.guest === view.you ? 'Er bringt dir dein Geld.' : `Er bringt ${nameOf(view, view.guest)} Geld.`} Gleich geht’s weiter.</p></div></motion.div>}</AnimatePresence>
       <AnimatePresence mode="wait">
         <motion.section key={key} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.18 }}>
           <Panel v={view} me={me} ask={ask} />
@@ -215,6 +217,10 @@ function Panel({ v, me, ask }: { v: View; me: View['players'][0]; ask: Ask }) {
     const place = [...v.players].sort((a, b) => Number(b.online) - Number(a.online) || b.chips - a.chips).findIndex((p) => p.id === v.you) + 1
     return <Wait t={place === 1 ? 'Du hast gewonnen!' : `Platz ${place}`} p={`${fmt(me.chips)} Chips. Deine neuen Quoten gelten ab der nächsten Partie.`} bird={me.color} />
   }
+  if (v.phase === 'aim' && v.gun) return v.gun.by === v.you
+    ? <><h2>Dreimal richtig! Auf wen schießt du?</h2><p className="hint">Wer getroffen wird, verliert {LOOT} Chips an dich.</p><div className="list grid">{v.players.filter((p) => p.id !== v.you).map((p) => <button key={p.id} onClick={() => ask({ t: 'shoot', pid: p.id })}><Avatar p={p} /><span><b>{p.name}</b>{fmt(p.chips)} Chips</span></button>)}</div></>
+    : <Wait t="Kopf einziehen!" p={`${nameOf(v, v.gun.by)} hat die Flinte geladen.`} />
+  if (v.phase === 'shot' && v.gun) return <Shot v={v} />
   if (!v.r) return null
   const w = v as V
   const r = w.r
@@ -223,12 +229,16 @@ function Panel({ v, me, ask }: { v: View; me: View['players'][0]; ask: Ask }) {
     case 'title': {
       const m = MODS[r.mod]
       if (r.kind === 'normal') return <Wait t={dran ? 'Du bist dran' : `${nameOf(v, r.who[0])} ist dran`} p={m.name ? `${m.name}: ${m.how}` : undefined} />
+      if (r.kind === 'kopfgeld') return <Wait t={dran ? 'Auf dich ist Kopfgeld ausgesetzt' : 'Der Sheriff ist da'} p={dran ? `Du führst, und das gefällt dem Sheriff nicht. Weißt du die Antwort, bekommst du ${BOUNTY} Chips. Wenn nicht, kostet es dich bis zu ${fmt(r.price)}.` : `Er sucht ${nameOf(v, r.who[0])}. Wette richtig dagegen und kassiere mit.`} bird={dran ? me.color : undefined} />
+      if (r.kind === 'don') return <Wait t="Don Krähone ist da" p={`Gleich kommt eine Frage für alle. Liegst du falsch, zahlst du ${PROTECTION} Chips und fliegst vom Stuhl.`} />
+      if (r.kind === 'schnaps') return <Wait t={dran ? 'Der geht aufs Haus' : 'Schnapsrunde'} p={dran ? 'Der Barkeeper hat Mitleid. Gleich darfst du bestellen.' : `${nameOf(v, r.who[0])} darf gleich etwas bestellen und muss dann eine Frage lösen.`} bird={dran ? me.color : undefined} />
       if (dran && isSolo(r.kind)) return <Wait t={r.kind === 'geier' ? 'Alle gegen dich' : 'Du bist dran'} p={r.kind === 'liste' ? `Gleich kommt eine Kategorie. Jeder Treffer bringt dir ${LIST_PAY[r.d]} Chips, alle fünf noch 200 dazu. Nach drei Fehlern ist Schluss.` : r.kind === 'geier' ? `Du führst. Weißt du es nicht, verlierst du bis zu ${fmt(r.price)} Chips.` : '60 Sekunden, so viele Fragen wie möglich. Jeder Punkt bringt dir 50 Chips, ein Fehler kostet einen Punkt.'} bird={me.color} />
       const team = r.teams.A.includes(v.you!) ? 'Du spielst für Team Grün.' : r.teams.B.includes(v.you!) ? 'Du spielst für Team Gold.' : 'Du darfst auf ein Team wetten.'
       return <Wait t={ROUND[r.kind].name} p={r.kind === 'team' ? team : ROUND[r.kind].how} />
     }
     case 'stake':
       return dran && r.mySelf === null ? <SelfStake v={w} me={me} ask={ask} /> : <Wait t={dran ? 'Einsatz steht' : `${nameOf(v, r.who[0])} setzt auf sich`} p={`${r.cat}, Quote ${q1(r.quotes[r.who[0]].yes)}`} />
+    case 'order': return dran ? <><h2>Was darf’s sein?</h2><p className="hint">Je härter der Drink, desto mehr Trinkgeld für die richtige Antwort. Falsch kostet nichts.</p><div className="list">{DRINKS.map((d, n) => <button key={d.name} onClick={() => ask({ t: 'order', n })}><span><b>{d.name}: {fmt(d.pays)} Chips</b>{d.how}</span></button>)}</div></> : <Wait t={`${nameOf(v, r.who[0])} bestellt`} p="Danach wettest du, ob es für die Antwort noch reicht." />
     case 'quote': return <Wait t="Die Quote steht" p={r.kind === 'normal' ? `${nameOf(v, r.who[0])}: ${q1(r.quotes[r.who[0]].yes)} auf „weiß es“` : undefined} />
     case 'lie': return r.lied === null ? <LieForm v={w} ask={ask} /> : <Wait t="Deine Lüge sitzt" p={`„${r.lied}“. Für jeden, der darauf reinfällt, bekommst du 100 Chips.`} />
     case 'bid': return r.myBid === null ? <BidForm v={w} me={me} ask={ask} /> : <Wait t={r.myBid ? `${fmt(r.myBid)} Chips geboten` : 'Du bietest nicht mit'} p="Verrat nichts!" />
@@ -240,14 +250,14 @@ function Panel({ v, me, ask }: { v: View; me: View['players'][0]; ask: Ask }) {
     case 'bet':
       if (dran && r.kind === 'liste') return <Wait t="Überleg schon mal" p={r.q ?? ''} />
       if (dran && r.kind === 'blitz') return <Wait t="Gleich geht’s los" p="Handy bereithalten: Sobald der Topf weg ist, läuft die Zeit." />
-      if (dran && (r.kind === 'geier' || r.kind === 'auktion')) return <Wait t="Die anderen wetten auf dich" p={r.q ?? 'Die Frage kommt gleich.'} />
+      if (dran && (r.kind === 'geier' || r.kind === 'auktion' || VISITS.includes(r.kind))) return <Wait t="Die anderen wetten auf dich" p={r.q ?? 'Die Frage kommt gleich.'} />
       if (dran && r.kind === 'normal') return r.mySelf === null ? <SelfStake v={w} me={me} ask={ask} /> : <Wait t="Die anderen wetten auf dich" p="Wie viel, erfährst du erst nach deiner Antwort. Überleg dir was Gutes." />
       if (!r.bettor) return <Wait t="Gleich geht’s los" p="Die anderen wetten gerade auf dich. Finger an den Buzzer!" />
       return r.myBet ? <Wait t={r.myBet.pass ? 'Du setzt aus' : `${fmt(r.myBet.amt)} Chips gesetzt`} p="Verrat nichts! Auf dem Fernseher sieht man nur ungefähr, wie viel." /> : <BetForm v={w} me={me} ask={ask} />
     case 'answer': {
       const mine = r.kind === 'duel' || r.kind === 'team' ? r.buzzed === v.you : r.kind === 'geier' || r.who.includes(v.you!)
       if (mine && r.myTyped === null) return <AnswerForm v={w} ask={ask} />
-      return <Wait t={mine ? 'Antwort ist drin' : `${nameOf(v, r.buzzed ?? r.who[0])} antwortet`} p={r.kind === 'all' || r.kind === 'near' ? 'Gleich wettest du auf die anderen.' : undefined} />
+      return <Wait t={mine ? 'Antwort ist drin' : `${nameOf(v, r.buzzed ?? r.who[0])} antwortet`} p={r.kind === 'all' || r.kind === 'near' ? 'Gleich wettest du auf die anderen.' : r.kind === 'don' ? 'Gleich geht der Don herum.' : undefined} />
     }
     case 'buzz': {
       const can = !r.locked.includes(v.you!) && (r.kind === 'team' ? r.teams.A.includes(v.you!) || r.teams.B.includes(v.you!) : r.who.includes(v.you!))
@@ -265,18 +275,38 @@ function Panel({ v, me, ask }: { v: View; me: View['players'][0]; ask: Ask }) {
     case 'voted': return <Wait t={r.loser === v.you ? 'Das warst du' : `${nameOf(v, r.loser)} hat’s erwischt`} />
     case 'reveal': {
       if (r.kind === 'liste') return <><Wait t={`${r.found.length} von 5`} p={r.q ?? ''} />{!dran && <Object5 v={w} ask={ask} />}</>
+      if (r.don) return <DonHit at={r.don.at} ok={r.don.ok} bird={me.color} />
       if (!isSingle(r.kind)) return <Wait t="Schau auf den Fernseher" />
       return <Late ms={2000}><Wait t={dran ? (r.ok ? 'Richtig!' : 'Leider falsch') : 'Auflösung'} p={`Richtig ist: ${r.solution}`} />{!dran && <button className="ghost wide" disabled={r.overrode} onClick={() => ask({ t: 'override' })}>{r.overrode ? 'Einspruch notiert' : r.ok ? 'Einspruch: Das war falsch' : 'Einspruch: Das war richtig'}</button>}</Late>
     }
     case 'payout': {
       const mine = r.pays.filter((p) => p.pid === v.you)
       const sum = mine.reduce((a, b) => a + b.delta, 0)
-      return <div className="wait"><h2 className={'huge num ' + (sum > 0 ? 'plus' : sum < 0 ? 'minus' : '')}>{mine.length ? signed(sum) : 'Nichts passiert'}</h2>{mine.map((p, i) => <p key={i}>{p.text}: {signed(p.delta)}</p>)}</div>
+      return <div className="wait"><h2 className={'huge num ' + (sum > 0 ? 'plus' : sum < 0 ? 'minus' : '')}>{mine.length ? signed(sum) : 'Nichts passiert'}</h2>{mine.map((p, i) => <p key={i}>{p.text}: {signed(p.delta)}</p>)}{v.streak === STREAK - 1 && <p className="tease">Noch eine richtige Wette, dann hast du die Flinte.</p>}</div>
     }
     case 'double':
       return dran ? <><h2>Doppelt oder nichts?</h2><p className="hint">Eine schwerere Frage. Richtig bringt noch einmal {fmt(r.doubleWin)}, falsch kostet {fmt(r.doubleWin)}.</p><button className="go" onClick={() => ask({ t: 'double', yes: true })}>Ich riskiere es</button><button className="ghost wide" onClick={() => ask({ t: 'double', yes: false })}>Lieber behalten</button></> : <Wait t={`${nameOf(v, r.who[0])} überlegt`} p="Doppelt oder nichts?" />
   }
   return null
+}
+
+/** Knall erst zeigen, wenn es am Fernseher knallt */
+function Shot({ v }: { v: View }) {
+  const g = v.gun!, me = g.at === v.you
+  useEffect(() => {
+    const t = setTimeout(() => me && navigator.vibrate?.([250, 60, 120]), 2100)
+    return () => clearTimeout(t)
+  }, [me])
+  return <Late ms={2100}><Wait t={me ? 'Peng! Du bist getroffen' : g.by === v.you ? 'Volltreffer!' : `${nameOf(v, g.at)} ist getroffen`} p={g.by === SHERIFF ? (me ? `Der Sheriff kassiert ${fmt(g.amt)} Chips von dir.` : 'Der Sheriff hat getroffen.') : me ? `${g.amt} Chips gehen an ${nameOf(v, g.by)}.` : g.by === v.you ? `${g.amt} Chips Beute von ${nameOf(v, g.at)}.` : undefined} bird={v.players.find((p) => p.id === g.at)?.color} /></Late>
+}
+
+/** Schutzgeld: Das Handy zuckt genau dann, wenn der Don vor einem steht */
+function DonHit({ at, ok, bird }: { at: number; ok: boolean; bird: number }) {
+  useEffect(() => {
+    const t = setTimeout(() => navigator.vibrate?.(ok ? 30 : [300, 60, 150]), at * 1000)
+    return () => clearTimeout(t)
+  }, [at, ok])
+  return <Late ms={at * 1000}><Wait t={ok ? 'Verschont!' : 'Peng!'} p={ok ? 'Du wusstest es und bekommst deinen Anteil.' : `Schutzgeld: bis zu ${PROTECTION} Chips weg.`} bird={bird} /></Late>
 }
 
 function Loan({ me, ask }: { me: View['players'][0]; ask: Ask }) {
@@ -397,20 +427,21 @@ function FiveForm({ v, ask }: { v: V; ask: Ask }) {
 
 function AnswerForm({ v, ask }: { v: V; ask: Ask }) {
   const [t, setT] = useState('')
-  const { opts, tol, q, kind, count } = v.r
+  const { opts, tol, q, kind, count, drink } = v.r
+  const hard = kind === 'schnaps' && drink > 1
   const near = kind === 'near'
   const fast = v.phase === 'blitz'
   if (opts)
     return (
       <>
-        <p className="pq strong">{q}</p>
-        <div className={'abcd n' + opts.length}>{opts.map((o, i) => <button key={o} onClick={() => ask({ t: 'answer', text: o, n: count })}>{opts.length > 2 && <i>{LETTERS[i]}</i>}<b>{o}</b></button>)}</div>
+        <p className={'pq strong' + (hard ? ' upside' : '')}>{q}</p>
+        <div className={'abcd n' + opts.length}>{opts.map((o, i) => <button key={o} onClick={() => ask({ t: 'answer', text: o, n: count })}>{opts.length > 2 && <i>{LETTERS[i]}</i>}<b>{hard ? drunk(o) : o}</b></button>)}</div>
         {fast ? <p className={'hint ' + (v.r.last ? (v.r.last.ok ? 'plus' : 'minus') : '')}>{v.r.points === 1 ? '1 Punkt' : `${v.r.points} Punkte`}{v.r.last && (v.r.last.ok ? ', richtig!' : `, richtig war ${v.r.last.right}`)}</p> : <p className="hint">Einmal tippen, dann gilt’s.</p>}
       </>
     )
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (t.trim()) ask({ t: 'answer', text: t }) }}>
-      <p className="pq strong">{q}</p>
+      <p className={'pq strong' + (hard ? ' upside' : '')}>{q}</p>
       <input className="field" autoFocus value={t} maxLength={60} onChange={(e) => setT(e.target.value)} placeholder={tol === null && !near ? 'Deine Antwort' : 'Deine Schätzung'} inputMode={tol === null && !near ? 'text' : 'decimal'} autoComplete="off" autoCorrect="off" enterKeyHint="send" aria-label="Deine Antwort" />
       <button className="go" disabled={!t.trim()}>Antworten</button>
       <p className="hint">{near ? `Wer am nächsten dran ist, holt ${fmt(nearPot(v.players.length))} Chips. Genau getroffen zählt doppelt.` : tol === null ? 'Kleine Tippfehler sind egal.' : `Bis ${fmt(tol)} daneben zählt noch.`}</p>

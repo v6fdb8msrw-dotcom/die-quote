@@ -1,9 +1,9 @@
 import * as T from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
-import { answering, elected, isSingle, isSolo, dummTurn, questionVisible, ranking, rough, type State } from '../engine'
+import { answering, donAt, VISITS, elected, isSingle, isSolo, dummTurn, questionVisible, ranking, rough, type State } from '../engine'
 import { CH, chipGeo, chipMats, CR } from './chips'
-import { chair, Figure, type Mood } from './figures'
-import { ball, box, cyl, Kit, lathe, std, wood } from './kit'
+import { BANK, chair, DON, Figure, SHERIFF, WIRT, type Mood } from './figures'
+import { ball, box, canvasTex, cyl, Kit, lathe, std, wood } from './kit'
 import { buildRoom, FELT_R, TOP_Y } from './room'
 
 const v = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z)
@@ -11,17 +11,17 @@ const ease = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x))
 
 const featherGeo = new T.SphereGeometry(1, 12, 10).scale(0.017, 0.062, 0.0035)
-const featherMats = ['#d8553a', '#2f78c4', '#f6c544', '#8a62c6', '#20ac9d', '#f67fab', '#62a045', '#3a3e4c', '#fffaf0', '#7a5638'].map((color) => std({ color, roughness: 0.9 }))
+const featherMats = ['#d8553a', '#2f78c4', '#f6c544', '#8a62c6', '#20ac9d', '#f67fab', '#62a045', '#3a3e4c', '#fffaf0', '#7a5638', '#e9e6df', '#25262f', '#b5301f', '#6b4022'].map((color) => std({ color, roughness: 0.9 }))
 
 const BIRD_COUNT = chipMats.length
 
 interface Fly { mesh: T.Mesh; from: T.Vector3; to: T.Vector3; t: number; dur: number; arc: number; spin: T.Vector3; done: () => void }
 interface Seat { id: string; fig: Figure; group: T.Group; dir: T.Vector3; angle: number; stack: T.InstancedMesh; chips: number; buzzer: T.Group; lamp: T.MeshStandardMaterial }
-type Shot = 'intro' | 'chase' | 'lobby' | 'wide' | 'close' | 'duo' | 'top' | 'pot' | 'pay' | 'final' | 'lift'
+type Shot = 'intro' | 'chase' | 'lobby' | 'wide' | 'close' | 'duo' | 'top' | 'pot' | 'pay' | 'final' | 'lift' | 'gun' | 'visit' | 'boss'
 
 const seatAngle = (i: number, n: number) => {
-  const s = Math.min(138, 42 * (n - 1)) * (Math.PI / 180)
-  return n < 2 ? 0 : -s + (2 * s * i) / (n - 1)
+  // Alle gleich weit auseinander, und nie sitzt jemand genau vor der Kamera (Winkel π)
+  return (i - (n - 1) / 2) * ((Math.PI * 2) / n)
 }
 
 export class Stage {
@@ -29,6 +29,7 @@ export class Stage {
   plates = new Map<string, HTMLElement>()
   onLifted = () => {}
   onClink = () => {}
+  onSound: (name: 'pump' | 'bang' | 'cash' | 'don' | 'sheriff' | 'click' | 'pour' | 'hiccup') => void = () => {}
   private gl: T.WebGLRenderer
   private scene = new T.Scene()
   private cam = new T.PerspectiveCamera(45, 16 / 9, 0.05, 40)
@@ -70,6 +71,9 @@ export class Stage {
     this.scene.background = new T.Color('#120b07')
     this.room = buildRoom(this.scene)
     this.buildPot()
+    this.scene.add(this.flash, this.glare)
+    this.star.visible = false
+    this.scene.add(this.star)
     // weiches Licht aus Kamerarichtung, damit Gesichter unter Hutkrempen lesbar bleiben
     const fill = new T.PointLight('#ffe0ba', 2.1, 8, 1.3)
     fill.position.set(0, 0.25, 0.2)
@@ -239,7 +243,12 @@ export class Stage {
       this.waiting = []
       if (this.potState !== 'away') this.potUp()
       this.after(this.potState === 'away' ? 0 : 1.8, () => this.clearHeap())
-      this.seats.forEach((x) => { if (x.fig.gone || x.fig.flying) { x.fig.back(); x.fig.set('wave') } })
+      this.seats.forEach((x) => {
+        // Wer angeschossen oder angetrunken ist, bleibt es die ganze nächste Runde
+        const over = s.phase === 'lobby' || s.idx > (this.marked.get(x.id) ?? -9) + 1
+        if (x.fig.gone || x.fig.flying || (over && this.marked.delete(x.id))) { x.fig.back(); x.fig.set('wave') }
+        else if (x.fig.armed) x.fig.arm(false)
+      })
     }
     const pk = rk + s.phase + s.seq
     const fresh = pk !== this.phaseKey
@@ -259,7 +268,7 @@ export class Stage {
     for (const p of s.players) {
       const x = this.seat(p.id)!
       if (x.chips !== p.chips) {
-        if (s.phase === 'payout') { x.chips = p.chips; this.after(2.1, () => this.setStack(x, p.chips)) } else this.setStack(x, p.chips)
+        if (s.phase === 'bank') { x.chips = p.chips; this.after(3.4, () => this.setStack(x, p.chips)) } else if (s.phase === 'payout') { x.chips = p.chips; this.after(2.1, () => this.setStack(x, p.chips)) } else this.setStack(x, p.chips)
       }
       const on = !!r && ((r.kind === 'duel' && r.who.includes(p.id)) || (r.kind === 'team' && [...r.teams.A, ...r.teams.B].includes(p.id)))
       x.buzzer.visible = on
@@ -272,6 +281,9 @@ export class Stage {
     const at = (kind: Shot, ids: string[] = [], dur = 1.6) => this.goto(kind, ids, dur)
     const who = r?.who[0] ?? ''
     const single = !!r && isSolo(r.kind) && !!who
+    const call = !!r && VISITS.includes(r.kind) && s.phase !== 'bank'
+    if (s.phase !== 'bank' && !(call && ['title', 'quote', ...(r.kind === 'schnaps' ? ['order'] : ['bet', 'lift', 'answer', 'reveal', 'shot'])].includes(s.phase))) this.sendHome()
+    if (call && this.call(s)) return
     switch (s.phase) {
       case 'lobby': return at('lobby', [], 2.2)
       case 'title':
@@ -330,6 +342,14 @@ export class Stage {
         return
       }
       case 'debts': return at('pay')
+      case 'aim': {
+        const x = this.seat(s.gun!.by)
+        x?.fig.arm(true)
+        this.after(0.5, () => this.onSound('pump'))
+        return at('close', [s.gun!.by], 1.1)
+      }
+      case 'shot': return this.shoot(s.gun!.by, s.gun!.at!, s.gun!.amt)
+      case 'bank': return this.visit(s)
       case 'final': return at('final', [ranking(s)[0].id], 2.2)
     }
   }
@@ -349,6 +369,7 @@ export class Stage {
           case 'lie': m = r.lies[p.id] === undefined ? 'think' : 'idle'; break
           case 'bid': m = r.bids[p.id] === undefined ? 'think' : 'nervous'; break
           case 'poll': m = r.polls[p.id] ? 'idle' : 'think'; break
+          case 'order': if (mine) m = 'think'; break
           case 'sold': if (mine) m = 'cheer'; break
           case 'blitz': case 'liste': if (mine) m = 'ready'; break
           case 'buzz': m = (r.kind === 'team' ? r.teams.A.includes(p.id) || r.teams.B.includes(p.id) : r.who.includes(p.id)) && !r.locked.includes(p.id) ? 'ready' : 'idle'; break
@@ -371,6 +392,9 @@ export class Stage {
         if (s.phase === 'answer' && r.buzzed === p.id && this.buzzedSeq !== s.seq) { this.buzzedSeq = s.seq; this.seat(p.id)?.fig.buzz() }
       }
       if (s.phase === 'debts' && p.loans.length) m = 'sad'
+      if (s.phase === 'aim' && s.gun?.by !== p.id) m = 'nervous'
+      if (s.phase === 'shot') m = s.gun?.at === p.id ? (this.bang ? 'idle' : 'nervous') : 'idle'
+      if (r?.kind === 'don' && ['title', 'reveal'].includes(s.phase)) m = this.marked.get(p.id) === s.idx ? 'idle' : 'nervous'
       if (s.phase === 'final') m = ranking(s)[0].id === p.id ? 'cheer' : ranking(s).at(-1)!.id === p.id ? 'sad' : 'idle'
       set(p.id, m)
     }
@@ -391,6 +415,13 @@ export class Stage {
     const t = this.t
     const x = this.seat(this.shot.ids[0] ?? '')
     const right = x ? v(-x.dir.z, 0, x.dir.x) : v(1, 0, 0)
+    // Sitzt jemand mit dem Rücken zur Kamera, schaut sie von weiter oben über alle hinweg
+    if (this.seats.some((s) => Math.abs(s.angle) > 1.7)) switch (this.shot.kind) {
+      case 'lobby': return { p: v(0.2 + Math.sin(t * 0.13) * 0.5, 2.78, 4.3), look: v(-0.95, 0.72, 0.1), fov: 56 }
+      case 'wide': return { p: v(Math.sin(t * 0.25) * 0.35, 2.78, 4.1), look: v(0, 0.72, 0.1), fov: 52 }
+      case 'pot': return { p: v(Math.sin(t * 0.22) * 0.35, 2.78, 3.7), look: v(0, 0.85, 0), fov: 52 }
+      case 'pay': return { p: v(-0.15 + Math.sin(t * 0.22) * 0.2, 2.8, 4.1), look: v(0.95, 0.72, 0.1), fov: 55 }
+    }
     switch (this.shot.kind) {
       case 'chase': {
         const at = x ? x.fig.headWorld() : v(0, 1.4, -2)
@@ -410,6 +441,27 @@ export class Stage {
         const half = 2.18 * Math.max(1, 1.45 / this.cam.aspect)
         return { p: v(0, TOP_Y + half / Math.tan(T.MathUtils.degToRad(19)), 0.012), look: v(0, TOP_Y, 0), fov: 38 }
       }
+      case 'gun': {
+        // über die Schulter des Schützen auf das Opfer
+        const y = this.seat(this.shot.ids[1] ?? '')
+        const a = x?.group.position
+        if (!a || !y) return { p: v(0, 1.7, 3), look: v(0, 1, 0), fov: 50 }
+        const to = y.group.position.clone().sub(a).setY(0)
+        const far = to.length()
+        to.normalize()
+        // die Seite zur Tischmitte hin, sonst stehen Nachbarn im Weg
+        const side = v(-to.z, 0, to.x)
+        if (side.dot(a) > 0) side.negate()
+        return { p: a.clone().addScaledVector(to, -0.35).addScaledVector(side, far < 1.6 ? 1.15 : 0.62).setY(1.92), look: y.group.position.clone().addScaledVector(to, -far * 0.22).setY(1.12), fov: far < 1.6 ? 60 : 46 }
+      }
+      case 'visit': {
+        if (!x) return { p: v(0, 1.7, 3), look: v(0, 1, 0), fov: 50 }
+        const g = this.spot(x)
+        const mid = x.group.position.clone().lerp(g, 0.5).setY(0)
+        return { p: mid.clone().normalize().multiplyScalar(-0.62 + Math.sin(t * 0.3) * 0.04).setY(1.55), look: mid.setY(1.16), fov: 50 }
+      }
+      // Auftritt durch die Tür: von unten, der Besucher kommt auf die Kamera zu
+      case 'boss': return { p: v(0.35 + Math.sin(t * 0.3) * 0.05, 1.12, 0.45), look: v(0, 1.45, 2.6), fov: 47 }
       case 'pot': return { p: v(Math.sin(t * 0.22) * 0.45, 2.18, 2.75), look: v(0, 0.98, -0.1), fov: 48 }
       case 'pay': return { p: v(-0.15 + Math.sin(t * 0.22) * 0.25, 2.35, 3.05), look: v(0.95, 0.92, -0.1), fov: 50 }
       case 'final': case 'close': default: {
@@ -430,7 +482,7 @@ export class Stage {
     if (was < 1) this.hold = 0
     else this.hold += dt
     // die Verfolgerkamera steht in der Tischmitte, genau da, wo der Topf hängt
-    if (this.shot.kind === 'chase') this.rig.visible = false
+    if (['chase', 'gun', 'visit', 'boss'].includes(this.shot.kind) || (this.shot.kind === 'close' && this.s?.phase === 'aim')) this.rig.visible = false
     else if (this.potState !== 'away' && this.cut > 0.6) this.rig.visible = true
     const g = this.target()
     const m = new T.Matrix4().lookAt(g.p, g.look, v(0, 1, 0))
@@ -441,6 +493,8 @@ export class Stage {
     this.cam.position.y += Math.sin(k * Math.PI) * 0.28 * Math.min(1, this.from.p.distanceTo(g.p))
     this.cam.quaternion.slerpQuaternions(this.from.q, q, k)
     this.cam.fov = this.from.fov + (g.fov - this.from.fov) * k
+    this.shake *= Math.exp(-dt * 5)
+    if (this.shake > 0.002) this.cam.position.add(v((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake))
     this.cam.updateProjectionMatrix()
   }
   /** Durchmesser des Filzes auf dem Bildschirm in der Ansicht von oben (für die Frage). */
@@ -486,12 +540,16 @@ export class Stage {
     this.focus()
     this.seats.forEach((x) => {
       if (x.fig.flying) this.flight(x)
+      if (x.fig.hit) this.tumble(x)
+      this.turn(x, dt)
       x.fig.update(dt, this.t)
       if (x.fig.shed) { this.feathers(x.fig.kind, x.fig.headWorld(), x.fig.shed); x.fig.shed = 0 }
     })
+    this.walk(dt)
+    this.puff(dt)
     this.drift(dt)
     // Beim Duell schaut die Kamera über den Tisch: wer ihr direkt davor sitzt, wird ausgeblendet
-    for (const x of this.seats) x.group.visible = !(this.shot.kind === 'duo' && !this.shot.ids.includes(x.id) && x.fig.headWorld().distanceTo(this.cam.position) < 1.35)
+    for (const x of this.seats) x.group.visible = !(this.shot.kind === 'duo' && !this.shot.ids.includes(x.id) && x.fig.headWorld().distanceTo(this.cam.position) < 1.35) && !(this.shot.kind === 'gun' && !this.shot.ids.includes(x.id) && x.fig.headWorld().distanceTo(this.cam.position) < 1) && !(this.shot.kind === 'boss' && Math.abs(x.angle) > 2.45)
     // echte Zeit: auch wenn der Rechner kurz stockt, kommt die Kamera pünktlich an
     this.camera(Math.min(0.5, Math.max(0.001, raw)))
     this.room.update(this.t, this.cam.position.y)
@@ -611,6 +669,8 @@ export class Stage {
     if (!s) return
     const cam = this.cam.position
     const r = s.r
+    if (this.guest && !this.guest.gone && (['title', 'bank', 'shot'].includes(s.phase) || r?.kind === 'don')) return this.seats.forEach((x) => x.fig.look.lerp(this.guest!.fig.headWorld(), 0.1))
+    if (s.phase === 'shot' && s.gun) return this.seats.forEach((x) => x.fig.look.lerp(this.seat(x.id === s.gun!.at ? s.gun!.by : s.gun!.at!)?.fig.headWorld() ?? cam, 0.12))
     const star = ['close', 'final'].includes(this.shot.kind) ? this.seat(this.shot.ids[0]) : undefined
     this.seats.forEach((x, i) => {
       if (star === x) x.fig.look.lerp(['answer', 'say', 'blitz'].includes(s.phase) ? v(cam.x, cam.y + 0.3, cam.z) : cam, 0.08)
@@ -624,6 +684,309 @@ export class Stage {
       } else x.fig.look.lerp(v(0, 0.95, 0), 0.06)
     })
   }
+
+  // ---------- Schrotflinte ----------
+  private marked = new Map<string, number>()
+  private bang = false
+  private shake = 0
+  private flash = new T.PointLight('#ffc46a', 0, 6, 1.6)
+  private star = new T.Mesh(new T.PlaneGeometry(0.75, 0.75), new T.MeshBasicMaterial({ map: canvasTex(256, 256, (g) => {
+    g.clearRect(0, 0, 256, 256)
+    g.translate(128, 128)
+    for (const [r, c] of [[124, '#ff7a1a'], [92, '#ffc23a'], [58, '#fff6d8']] as const) { g.fillStyle = c; g.beginPath(); for (let i = 0; i < 22; i++) { const a = (i / 22) * 6.283, q = r * (i % 2 ? 0.45 : 0.75 + ((i * 7) % 5) * 0.06); g.lineTo(Math.cos(a) * q, Math.sin(a) * q) } g.fill() }
+  }), transparent: true, depthWrite: false, toneMapped: false }))
+  /** Knall: Mündungsfeuer, Rauch, Wackler, Opfer fliegt vom Stuhl */
+  private fire(shooter: Figure, y: Seat) {
+    const m = shooter.muzzle()
+    this.flash.position.copy(m)
+    this.flash.intensity = 60
+    this.star.position.copy(m)
+    this.star.visible = true
+    this.star.scale.setScalar(0.5)
+    shooter.recoil()
+    this.shake = 0.16
+    this.bang = true
+    this.onSound('bang')
+    this.smoke(m, 7, 0.07)
+    y.fig.blast()
+    this.smoke(y.fig.headWorld().setY(1.05), 9, 0.15)
+    this.marked.set(y.id, this.s?.idx ?? 0)
+    if (this.s) this.moods(this.s)
+  }
+  private loot(from: Seat, to: () => T.Vector3, n: number) {
+    for (let i = 0; i < n; i++) this.after(i * 0.07, () => this.fly(from.fig.kind, from.group.localToWorld(v(0.36, TOP_Y + 0.08, 0.76)), to(), 0.8, 1.5, (m) => { this.onClink(); this.after(0.3, () => m.removeFromParent()) }))
+  }
+  private shoot(by: string, at: string, amt: number) {
+    const x = this.seat(by), y = this.seat(at), seq = this.s!.seq
+    if (!x || !y) return
+    this.bang = false
+    if (!x.fig.armed) x.fig.arm(true)
+    this.goto('gun', [by, at], 1)
+    const go = (sec: number, f: () => void) => this.after(sec, () => { if (this.s?.seq === seq) f() })
+    go(1.1, () => this.onSound('pump'))
+    go(2.1, () => this.fire(x.fig, y))
+    go(3.1, () => this.goto('close', [at], 0.9))
+    if (amt) go(5.2, () => this.loot(y, () => x.group.localToWorld(v(0.36, TOP_Y + 0.08, 0.76)), 9))
+    go(6.1, () => { x.fig.arm(false); x.fig.set('cheer') })
+  }
+  /** Schütze dreht sich samt Stuhl zum Opfer und danach zurück */
+  private turn(x: Seat, dt: number) {
+    if (x.fig.flying || x.fig.gone) return
+    let want = 0
+    if (x.fig.armed && this.s?.phase === 'shot' && this.s.gun?.at) {
+      const p = x.group.worldToLocal(this.seat(this.s.gun.at)!.group.position.clone())
+      want = Math.atan2(p.x, p.z)
+    }
+    x.fig.root.rotation.y += (want - x.fig.root.rotation.y) * (1 - Math.exp(-dt * 7))
+  }
+  /** Rückwärts vom Stuhl, kurz weg, verkohlt wieder hochklettern */
+  private tumble(x: Seat) {
+    const h = x.fig.hit, r = x.fig.root
+    if (h < 0.5) { const k = h / 0.5; r.position.set(0, Math.sin(k * Math.PI) * 0.55 - k * 0.15, -1.0 * k); r.rotation.x = -k * 2.1 }
+    else if (h < 1.45) { r.position.set(0, -0.15 + Math.abs(Math.sin((h - 0.5) * 9)) * 0.05, -1.0); r.rotation.x = -2.1 }
+    else { const k = clamp01((h - 1.45) / 0.6); r.position.set(0, -0.15 * (1 - k) + Math.sin(k * Math.PI) * 0.4, -1.0 * (1 - ease(k))); r.rotation.x = -2.1 * (1 - ease(k)) }
+    if (h > 2.6 && h < 3 && !this.coughed) { this.coughed = true; this.smoke(x.fig.headWorld().add(x.dir.clone().multiplyScalar(-0.3)), 4, 0.05) }
+    if (h < 1) this.coughed = false
+  }
+  private coughed = false
+
+  // ---------- Rauch ----------
+  private puffs: { m: T.Sprite; v: T.Vector3; t: number; s: number }[] = []
+  private cloud = canvasTex(128, 128, (g) => {
+    for (let i = 0; i < 16; i++) {
+      const a = i * 2.4, r = i ? 26 : 0, x = 64 + Math.cos(a) * r, y = 64 + Math.sin(a) * r, f = g.createRadialGradient(x, y, 1, x, y, 34)
+      f.addColorStop(0, 'rgba(255,255,255,.32)'); f.addColorStop(1, 'rgba(255,255,255,0)')
+      g.fillStyle = f; g.fillRect(0, 0, 128, 128)
+    }
+  })
+  private smoke(at: T.Vector3, n: number, size: number) {
+    for (let i = 0; i < n && this.puffs.length < 40; i++) {
+      const m = new T.Sprite(new T.SpriteMaterial({ map: this.cloud, color: '#a59a8e', transparent: true, depthWrite: false, rotation: Math.random() * 6 }))
+      m.position.copy(at).add(v((Math.random() - 0.5) * size * 2, (Math.random() - 0.5) * size * 2, (Math.random() - 0.5) * size * 2))
+      this.scene.add(m)
+      this.puffs.push({ m, v: v((Math.random() - 0.5) * 0.4, 0.25 + Math.random() * 0.35, (Math.random() - 0.5) * 0.4), t: 0, s: size * (0.7 + Math.random() * 0.7) })
+    }
+  }
+  private puff(dt: number) {
+    this.flash.intensity *= Math.exp(-dt * 22)
+    if (this.star.visible) {
+      this.star.quaternion.copy(this.cam.quaternion)
+      this.star.scale.addScalar(dt * 9)
+      if (this.star.scale.x > 1.5) this.star.visible = false
+    }
+    this.puffs = this.puffs.filter((p) => {
+      p.t += dt
+      p.m.position.addScaledVector(p.v, dt)
+      p.m.scale.setScalar(p.s * (2.2 + p.t * 4.5))
+      p.m.material.opacity = 0.8 * Math.max(0, 1 - p.t / 1.7)
+      if (p.t < 1.7) return true
+      p.m.removeFromParent(); p.m.material.dispose()
+      return false
+    })
+  }
+
+  // ---------- Besuch: Bankvogel, Sheriff, Don, Barkeeper ----------
+  /** Steht auf Polarkoordinaten um den Tisch: Winkel wie die Sitze, Tür bei π */
+  private guest: { kind: number; fig: Figure; group: T.Group; a: number; r: number; way: { a: number; r: number; da: number; dr: number; t: number; dur: number } | null; at: string; patrol: boolean; gone: boolean } | null = null
+  private cast = new Map<number, { fig: Figure; group: T.Group }>()
+  private glare = new T.PointLight('#ff2a18', 0, 5, 1.2)
+  private dark = 0
+  private side(x: Seat) { return x.angle > 0.01 ? -1 : 1 }
+  private gap() {
+    const n = this.seats.length
+    return n < 2 ? 0.66 : Math.min(0.66, Math.abs(seatAngle(1, n) - seatAngle(0, n)) / 2)
+  }
+  private spot(x: Seat) {
+    const a = x.angle + this.side(x) * this.gap(), r = 2.55 + (0.66 - this.gap()) * 0.75
+    return v(Math.sin(a) * r, 0, -Math.cos(a) * r)
+  }
+  private bring(kind: number, a: number, r: number) {
+    let c = this.cast.get(kind)
+    if (!c) {
+      c = { fig: new Figure(kind), group: new T.Group() }
+      const size = kind === DON ? 1.58 : kind === SHERIFF ? 1.46 : 1.36
+      c.group.add(c.fig.root)
+      c.fig.root.scale.setScalar(size)
+      c.fig.root.position.y = -0.3 * size
+      this.cast.set(kind, c)
+    }
+    this.guest?.group.removeFromParent()
+    this.scene.add(c.group)
+    c.fig.arm(false)
+    c.fig.set('idle')
+    this.guest = { ...c, kind, a, r, way: null, at: '', patrol: false, gone: false }
+    c.group.rotation.y = -a
+    return this.guest
+  }
+  private walkTo(a: number, r: number, dur: number) {
+    const g = this.guest!
+    const da = Math.atan2(Math.sin(a - g.a), Math.cos(a - g.a))
+    g.way = { a: g.a, r: g.r, da, dr: r - g.r, t: 0, dur }
+  }
+  private walkToSeat(x: Seat, dur: number) {
+    const p = this.spot(x)
+    this.guest!.at = x.id
+    this.walkTo(Math.atan2(p.x, -p.z), Math.hypot(p.x, p.z), dur)
+  }
+  private sendHome() {
+    const g = this.guest
+    if (!g || g.gone) return
+    g.gone = true
+    g.patrol = false
+    g.fig.arm(false)
+    if (g.kind === BANK || g.kind === WIRT) this.walkTo(g.a + (Math.sin(g.a) > 0 ? -1 : 1) * 0.7, 3.2, 1.5)
+    else this.walkTo(Math.PI, 4.4, 2.6)
+  }
+  /** Chips vom Besucher zum Platz */
+  private give(x: Seat, n: number) {
+    const fig = this.guest!.fig
+    for (let i = 0; i < n; i++) this.after(i * 0.08, () => this.fly(x.fig.kind, fig.handWorld(), x.group.localToWorld(v(0.36, TOP_Y + 0.08, 0.76)), 0.6, 0.35, (m) => { this.onClink(); this.after(0.3, () => m.removeFromParent()) }))
+  }
+  private timer(s: State) {
+    const seq = s.seq
+    return (sec: number, f: () => void) => this.after(sec, () => { if (this.s?.seq === seq) f() })
+  }
+  private visit(s: State) {
+    const x = this.seat(s.guest!)
+    if (!x) return
+    const { fig } = this.bring(BANK, x.angle + this.side(x) * 1.25, 3), go = this.timer(s)
+    this.walkToSeat(x, 1.7)
+    this.goto('visit', [x.id], 1.2)
+    go(2, () => { this.onSound('cash'); fig.throwChips(); this.give(x, 6) })
+    go(3.4, () => { fig.set('wave'); x.fig.set('cheer') })
+  }
+  /** Besuchsrunden. Gibt true zurück, wenn die Kamera schon gesetzt ist. */
+  private call(s: State): boolean {
+    const r = s.r!, go = this.timer(s), x = this.seat(r.who[0])
+    const kind = { kopfgeld: SHERIFF, don: DON, schnaps: WIRT }[r.kind as 'don']
+    if (!x || (s.phase === 'payout')) return false
+    if (s.phase === 'title') {
+      if (kind === WIRT) {
+        this.bring(WIRT, x.angle + this.side(x) * 1.25, 3)
+        this.walkToSeat(x, 1.9)
+        this.goto('visit', [x.id], 1.2)
+        return true
+      }
+      const g = this.bring(kind, Math.PI, 4.3)
+      this.walkTo(Math.PI, 2.95, 2.7)
+      this.goto('boss', [], 0.9)
+      this.onSound(kind === DON ? 'don' : 'sheriff')
+      go(3, () => this.smoke(g.fig.headWorld().add(v(0, -0.05, -0.35)), 5, 0.05))
+      if (kind === DON) go(4.6, () => { g.fig.arm(true); this.onSound('pump') })
+      else go(4.6, () => { this.walkToSeat(x, 2.2); this.goto('visit', [x.id], 1.6) })
+      return true
+    }
+    // Wurde der Auftritt übersprungen, steht der Besucher trotzdem da
+    if (kind !== WIRT && (this.guest?.kind !== kind || this.guest.gone)) this.bring(kind, Math.PI, 3)
+    if (kind === WIRT) {
+      if (s.phase !== 'order' && s.phase !== 'quote') return false
+      if (this.guest?.kind !== WIRT || this.guest.gone) { this.bring(WIRT, x.angle + this.side(x) * 1.25, 3); this.walkToSeat(x, 1.2) }
+      this.goto('visit', [x.id], 1.2)
+      if (s.phase === 'quote') this.serve(s, x)
+      return true
+    }
+    const g = this.guest
+    if (kind === SHERIFF) {
+      if (g!.at !== x.id) this.walkToSeat(x, 1.4)
+      if (s.phase === 'answer') return this.goto('visit', [x.id], 1.4), true
+      if (s.phase === 'reveal') {
+        this.goto('visit', [x.id], 1.2)
+        if (r.ok[x.id]) go(2.6, () => { g!.fig.throwChips(); this.onSound('cash'); this.give(x, 12) })
+        else go(2, () => { g!.fig.arm(true); this.onSound('pump') })
+        return true
+      }
+      if (s.phase === 'shot') {
+        this.bang = false
+        this.goto('visit', [x.id], 0.8)
+        if (!g!.fig.armed) g!.fig.arm(true)
+        go(0.7, () => this.onSound('pump'))
+        go(2.1, () => this.fire(g!.fig, x))
+        go(3.3, () => this.goto('close', [x.id], 0.9))
+        return true
+      }
+    }
+    if (kind === DON) {
+      if (!g!.fig.armed) g!.fig.arm(true)
+      g!.patrol = s.phase === 'answer'
+      if (s.phase === 'reveal') {
+        this.bang = false
+        r.who.forEach((id, i) => {
+          const y = this.seat(id)
+          if (!y) return
+          go(donAt(i) - (i ? 1.75 : 2.4), () => { this.walkToSeat(y, i ? 0.95 : 1.5); this.goto('visit', [id], i ? 0.8 : 1.3) })
+          go(donAt(i), () => {
+            if (!r.ok[id]) { this.fire(g!.fig, y); return }
+            this.onSound('click')
+            y.fig.set('cheer')
+          })
+        })
+        return true
+      }
+    }
+    return false
+  }
+  /** Barkeeper schiebt die Bestellung herüber. Außer bei Wasser ist der Gast danach angetrunken. */
+  private serve(s: State, x: Seat) {
+    const go = this.timer(s), fig = this.guest!.fig, drink = s.r!.drink, tint = drink ? ['#d98a1e', '#a35a08'] : ['#bfe3f2', '#2f6f8c']
+    const glass = new T.Group(), k = new Kit()
+    k.add(cyl(0.034, 0.026, 0.085, 20), std({ color: tint[0], roughness: 0.1, emissive: tint[1], emissiveIntensity: 0.5 }), [0, 0.043, 0]).add(cyl(0.041, 0.03, 0.11, 20), std({ color: '#eef6f2', roughness: 0.05, transparent: true, opacity: 0.3, depthWrite: false }), [0, 0.055, 0])
+    k.build(glass, true, false)
+    glass.scale.setScalar(drink > 1 ? 2.4 : 1.6)
+    go(0.4, () => {
+      fig.throwChips()
+      this.onSound('pour')
+      this.scene.add(glass)
+      this.slide = { m: glass, from: fig.handWorld(), to: x.group.localToWorld(v(-0.05, TOP_Y, 0.8)), t: 0 }
+    })
+    go(2.2, () => x.fig.throwChips())
+    go(2.8, () => { x.fig.set('cheer'); if (drink) this.onSound('hiccup') })
+    go(4.3, () => x.fig.set('nervous'))
+    // auch beim Überspringen: Glas weg, Gast beschwipst
+    this.after(2.8, () => glass.removeFromParent())
+    if (drink) this.after(2.8, () => { x.fig.drunk = true; this.marked.set(x.id, s.idx) })
+  }
+  private slide: { m: T.Group; from: T.Vector3; to: T.Vector3; t: number } | null = null
+  private walk(dt: number) {
+    if (this.slide) {
+      const s = this.slide
+      s.t = Math.min(1, s.t + dt / 0.9)
+      s.m.position.lerpVectors(s.from, s.to, 1 - Math.pow(1 - s.t, 3))
+      s.m.position.y += Math.sin(s.t * Math.PI) * 0.12
+      if (s.t >= 1) this.slide = null
+    }
+    const g = this.guest
+    // Kommt der Don, wird es im Pub düster und rot
+    this.dark += ((g?.kind === DON && !g.gone ? 1 : 0) - this.dark) * (1 - Math.exp(-dt * 1.8))
+    this.gl.toneMappingExposure = 1.05 * (1 - 0.42 * this.dark)
+    this.glare.intensity = 6.5 * this.dark
+    if (!g) return
+    const x = this.seat(g.at), pos = () => v(Math.sin(g.a) * g.r, 0, -Math.cos(g.a) * g.r)
+    const was = pos()
+    if (g.way) {
+      const w = g.way
+      w.t = Math.min(1, w.t + dt / w.dur)
+      const k = w.t < 0.5 ? 2 * w.t * w.t : 1 - Math.pow(2 - 2 * w.t, 2) / 2
+      g.a = w.a + w.da * k
+      // Außen um die Stühle herum
+      g.r = w.r + w.dr * k + Math.sin(k * Math.PI) * Math.min(0.6, Math.abs(w.da) * 0.4)
+      if (w.t >= 1) { g.way = null; if (g.gone) { g.group.removeFromParent(); this.guest = null; return } }
+    } else if (g.patrol) { g.a += dt * 0.42; g.r += (2.85 - g.r) * (1 - Math.exp(-dt)) }
+    const p = pos(), moving = !!g.way || g.patrol
+    g.group.position.copy(p)
+    // Bei vollem Tisch etwas höher, damit er hinter den Nachbarn hervorschaut
+    g.group.position.y += ((x && !moving ? (0.66 - this.gap()) * 0.5 : 0) - g.group.position.y)
+    g.fig.walking = moving
+    const to = moving ? p.clone().sub(was) : x ? (g.fig.armed ? x.group.position.clone() : x.group.position.clone().multiplyScalar(0.4)).sub(p) : p.clone().negate()
+    if (to.lengthSq() > 1e-8) {
+      const want = Math.atan2(to.x, to.z), d = Math.atan2(Math.sin(want - g.group.rotation.y), Math.cos(want - g.group.rotation.y))
+      g.group.rotation.y += d * (1 - Math.exp(-dt * 9))
+    }
+    g.fig.look.lerp(x && !moving ? x.fig.headWorld() : this.shot.kind === 'boss' ? this.cam.position : v(0, 1.2, 0), 0.15)
+    this.glare.position.copy(p).multiplyScalar(0.55).setY(2.3)
+    g.fig.update(dt, this.t)
+    if (g.fig.shed) { this.feathers(g.fig.kind, g.fig.headWorld(), Math.min(4, g.fig.shed)); g.fig.shed = 0 }
+  }
+
   private placePlates() {
     const w = this.canvas.parentElement!.clientWidth, h = this.canvas.parentElement!.clientHeight
     const top = this.shot.kind === 'top' ? ease(this.cut) : 0

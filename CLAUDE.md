@@ -20,6 +20,17 @@ Liste und Mindestspielerzahl: `SPECIALS` in `engine.ts`, Namen und Erklärung: `
 - Schätzduell: Bei der eigenen Wette zählt die eigene Schätzung nicht mit, sonst lohnt sich absichtlich falsches Schätzen.
 - Sabotage wollte Tim nicht.
 
+## Besucher (Sonderfiguren)
+
+Kommen nicht nach Plan, sondern wenn am Tisch etwas passiert (`invite` in `engine.ts`): je Figur höchstens zweimal pro Partie (kurz: einmal), dazwischen mindestens `VISIT_GAP` Runden. In der Lobby abschaltbar.
+
+- **Sheriff** (`kopfgeld`): wenn jemand klar führt (`LEAD`). Weiß der Gejagte die Antwort, bekommt er 300, sonst wird geschossen und er verliert 20 % an alle, die dagegen gewettet haben. Nie zweimal derselbe Spieler, Pause = Spielerzahl plus 3 Runden (`sheriffGap`, Tims Vorgabe: darf niemanden dauerhaft treffen).
+- **Don Krähone** (`don`): nach verlorenem All-in oder Kredit, sonst einmal im letzten Drittel. Eine Frage für alle, Falsche zahlen Schutzgeld an die Richtigen.
+- **Barkeeper** (`schnaps`): hilft dem Pechvogel (drei verlorene Wetten in Folge oder weit zurück). Er bestellt Wasser, Schnaps oder Doppelten (`DRINKS`): je härter, desto unleserlicher die Frage und desto mehr Trinkgeld. Falsch kostet nichts, die anderen wetten.
+- **Bankvogel** bei jedem Kredit. **Schrotflinte** für drei richtige Wetten in Folge.
+- **Keine Sterne:** Waren als zweite Wertung gebaut, Tim wollte sie wieder raus. Es zählen nur Chips.
+- **Sitzordnung:** Alle sitzen rundum mit gleichem Abstand, egal wie viele (`stage.ts`, Tims Vorgabe). Deshalb schaut die Kamera bei Übersichten von weiter oben.
+
 ## Aufbau
 
 - `src/engine.ts`: alle Regeln, reine Funktionen (`act`, `tick`, `advance`, `viewFor`). Der Fernseher ist der Host und entscheidet, Handys bekommen nur ihre gefilterte Ansicht.

@@ -28,3 +28,15 @@ export function check(text: string, answers: string[]): boolean {
     return lev(t, n) <= (n.length >= 9 ? 2 : n.length >= 5 ? 1 : 0)
   })
 }
+
+/** Angetrunken lesen: In jedem längeren Wort tanzen die inneren Buchstaben, Anfang und Ende bleiben stehen. */
+export const drunk = (text: string) => text.replace(/\p{L}{4,}/gu, (w) => {
+  const x = [...w]
+  let h = [...w].reduce((a, c) => (a * 31 + c.codePointAt(0)!) % 9973, 7)
+  for (let i = x.length - 2; i > 1; i--) {
+    h = (h * 137 + 29) % 9973
+    const j = 1 + (h % (i - 1))
+    ;[x[i], x[j]] = [x[j], x[i]]
+  }
+  return x.join('')
+})

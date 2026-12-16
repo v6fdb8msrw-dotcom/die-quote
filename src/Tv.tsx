@@ -2,13 +2,14 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Heart, Maximize, Pause, Play, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import QRCode from 'qrcode'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { LIST_PAY, LIST_RANGES, missOpen, answering, bettors, bluffOrder, closest, debt, dummTurn, elected, isSingle, minutes, nearPot, num, off, pollCount, PRIZE, questionVisible, RANGES, ranking, revealOrder, SPECIALS, teamOf, type Player, type State } from './engine'
+import { DRINKS, donAt, LOAN, PROTECTION, SHERIFF, shown, VISITS, LIST_PAY, LIST_RANGES, missOpen, answering, bettors, bluffOrder, closest, debt, dummTurn, elected, isSingle, minutes, nearPot, num, off, pollCount, PRIZE, questionVisible, RANGES, ranking, revealOrder, SPECIALS, teamOf, type Player, type State } from './engine'
 import { LIST_MISSES, LIST_NEED, LISTS } from './lists'
 import { code, getSnap, host, now, subscribe } from './host'
 import { joinBase, LOCAL } from './net'
-import { Avatar, Chip, COLORS, Count, fmt, LETTERS, Logo, LOOKS, MODS, Pop, q1, ROUND, signed, Wipe, WIPE_MID } from './parts'
+import { Avatar, BIRDS, Chip, COLORS, Count, fmt, LETTERS, Logo, LOOKS, MODS, Pop, q1, ROUND, signed, Wipe, WIPE_MID } from './parts'
 import { Stage } from './pub/stage'
 import { quick, CATS, options, QUESTIONS, solution, type Question } from './questions'
+import { drunk } from './text'
 import { isMuted, setMuted, sfx, unlock } from './sound'
 
 const rand = (seed: number) => {
@@ -64,19 +65,21 @@ function Timer({ s }: { s: State }) {
     loop()
     return () => cancelAnimationFrame(raf)
   }, [s.seq, s.until, s.pausedLeft, s.total, s.phase])
-  return ['stake', 'bet', 'answer', 'buzz', 'say', 'judge', 'vote', 'double', 'lie', 'bid', 'poll', 'blitz', 'liste'].includes(s.phase) ? <div className="timer" aria-hidden><div ref={bar} /></div> : null
+  return ['stake', 'bet', 'answer', 'buzz', 'say', 'judge', 'vote', 'double', 'lie', 'bid', 'poll', 'blitz', 'liste', 'aim', 'order'].includes(s.phase) ? <div className="timer" aria-hidden><div ref={bar} /></div> : null
 }
 
 /** Wo die Anzeige liegt: auf dem Filz, als Band unten, als Tafel rechts oder groß in der Mitte. */
 function place(s: State, potView: boolean): string {
   const k = s.r?.kind
   if (s.phase === 'lobby') return 'left'
-  if (s.phase === 'quote') return 'splash'
+  if (s.phase === 'quote') return k === 'schnaps' ? 'lower' : 'splash'
+  if (s.phase === 'shot') return 'lower late'
+  if (s.phase === 'title' && VISITS.includes(k!)) return k === 'kopfgeld' ? 'side wait' : 'lower wait'
   if (s.phase === 'title') return k === 'normal' ? 'lower' : 'splash'
   if (s.phase === 'lie' || s.phase === 'poll') return 'felt'
   if (s.phase === 'bet' && k === 'bluff') return 'side'
   if (s.phase === 'bet') return questionVisible(s) && !potView ? 'felt' : 'lower'
-  if (s.phase === 'answer') return k === 'all' || k === 'near' || k === 'geier' ? 'felt' : 'lower'
+  if (s.phase === 'answer') return k === 'all' || k === 'near' || k === 'geier' || k === 'don' ? 'felt' : 'lower'
   if (s.phase === 'reveal') return ['all', 'near', 'geier', 'bluff', 'wer', 'liste'].includes(k!) ? 'side' : 'lower'
   if (s.phase === 'buzz') return 'felt'
   if (['payout', 'debts', 'final', 'vote'].includes(s.phase)) return 'side'
@@ -105,6 +108,7 @@ function Lobby({ s }: { s: State }) {
 }
 function LobbyBar({ s, onStart }: { s: State; onStart: () => void }) {
   const x = s.settings
+  const all = [...SPECIALS, ...VISITS.map((k) => [k, 2] as const)]
   const [open, setOpen] = useState(false)
   const opt = <K extends keyof typeof x>(k: K, v: (typeof x)[K], label: string) => (
     <button key={label} className={x[k] === v ? 'on' : ''} aria-pressed={x[k] === v} onClick={() => host.settings({ [k]: v })}>{label}</button>
@@ -112,15 +116,16 @@ function LobbyBar({ s, onStart }: { s: State; onStart: () => void }) {
   return (
     <motion.div className="bar" initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 80, opacity: 0 }}>
       <label>{s.players.length < 2 ? 'Partie' : `Partie, etwa ${minutes(s)} Min.`}<span className="seg">{opt('length', 2, 'Kurz')}{opt('length', 3, 'Normal')}{opt('length', 4, 'Lang')}</span></label>
-      <label>Spezialrunden<span className="seg"><button aria-expanded={open} onClick={() => setOpen(!open)}>{SPECIALS.length - x.off.length} von {SPECIALS.length} an</button></span></label>
+      <label>Spezialrunden<span className="seg"><button aria-expanded={open} onClick={() => setOpen(!open)}>{all.length - x.off.length} von {all.length} an</button></span></label>
       <AnimatePresence>{open && (
         <motion.div className="specials" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 14 }}>
-          {SPECIALS.map(([k, min]) => {
+          {all.map(([k, min]) => {
             const on = !x.off.includes(k)
             return <button key={k} className={on ? 'on' : ''} aria-pressed={on} onClick={() => host.settings({ off: on ? [...x.off, k] : x.off.filter((y) => y !== k) })}><b>{ROUND[k].name}</b><span>{s.players.length >= 2 && s.players.length < min ? `ab ${min} Spielern` : ROUND[k].how}</span></button>
           })}
           <div className="more">
-            <button className="ghost" onClick={() => host.settings({ off: x.off.length ? [] : SPECIALS.map(([k]) => k) })}>{x.off.length ? 'Alle an' : 'Alle aus'}</button>
+            <button className="ghost" aria-pressed={x.gun !== false} onClick={() => host.settings({ gun: x.gun === false })}>Schrotflinte: {x.gun === false ? 'aus' : 'an'}</button>
+            <button className="ghost" onClick={() => host.settings({ off: x.off.length ? [] : all.map(([k]) => k) })}>{x.off.length ? 'Alle an' : 'Alle aus'}</button>
             {!x.off.includes('dumm') && <><label>Dümmster (bei vielen kürzer): Runden<span className="seg">{opt('passes', 1, '1')}{opt('passes', 2, '2')}{opt('passes', 3, '3')}</span></label><label>Leben<span className="seg">{opt('lives', 1, '1')}{opt('lives', 2, '2')}</span></label></>}
           </div>
         </motion.div>
@@ -131,10 +136,10 @@ function LobbyBar({ s, onStart }: { s: State; onStart: () => void }) {
 }
 
 /** Auswahl A bis D; nach der Auflösung leuchtet die richtige. */
-function Opts({ q, solved = false, tol = true }: { q: Question; solved?: boolean; tol?: boolean }) {
+function Opts({ q, solved = false, tol = true, dizzy = false }: { q: Question; solved?: boolean; tol?: boolean; dizzy?: boolean }) {
   const o = options(q)
   if (!o) return q.tol !== undefined && !solved && tol ? <p className="tol">Schätzen! Bis {fmt(q.tol)} daneben zählt noch.</p> : null
-  return <ol className={'opts n' + o.length}>{o.map((x, i) => <li key={x} className={solved ? (x === q.a[0] ? 'ok' : 'dim') : ''}>{o.length > 2 && <i>{LETTERS[i]}</i>}<b>{x}</b></li>)}</ol>
+  return <ol className={'opts n' + o.length}>{o.map((x, i) => <li key={x} className={solved ? (x === q.a[0] ? 'ok' : 'dim') : ''}>{o.length > 2 && <i>{LETTERS[i]}</i>}<b>{dizzy ? drunk(x) : x}</b></li>)}</ol>
 }
 
 const name = (s: State, id: string) => s.players.find((p) => p.id === id)?.name ?? ''
@@ -144,12 +149,19 @@ function Center({ s }: { s: State }) {
   if (s.phase === 'lobby') return <Lobby s={s} />
   if (s.phase === 'debts') return <Debts s={s} />
   if (s.phase === 'final') return <Final s={s} />
+  if (s.gun) return s.gun.at
+    ? <Pop className="center"><h2>{s.gun.by === SHERIFF ? 'Der Sheriff' : name(s, s.gun.by)} erwischt {name(s, s.gun.at)}</h2><p>{s.gun.amt ? `${fmt(s.gun.amt)} Chips ${s.gun.by === SHERIFF ? 'Kopfgeld' : 'Beute'}` : 'Leider nichts zu holen'}</p></Pop>
+    : <Pop className="center"><h2>{name(s, s.gun.by)} hat die Flinte</h2><p>Dreimal in Folge richtig getippt. Wer kriegt die Ladung ab?</p></Pop>
+  if (s.guest) return <Pop className="center"><h2>Der Bankvogel leiht {name(s, s.guest)} {LOAN} Chips</h2><p>Abgerechnet wird am Ende, mit Zinsen.</p></Pop>
   if (!r) return null
   const q = QUESTIONS[r.q]
   const mod = MODS[r.mod]
   const info = ROUND[r.kind]
   const who = r.who[0]
 
+  if (s.phase === 'title' && r.kind === 'kopfgeld') return <Wanted s={s} />
+  if (s.phase === 'title' && r.kind === 'don') return <div className="center"><h2 className="big">Don Krähone kassiert Schutzgeld</h2><p>Eine Frage für alle. Wer falsch liegt, zahlt {PROTECTION} Chips an die, die es wissen.</p></div>
+  if (s.phase === 'title' && r.kind === 'schnaps') return <div className="center"><h2 className="big">{name(s, who)} hat eine Runde frei</h2><p>Der Barkeeper hilft dem größten Pechvogel am Tisch.</p></div>
   if (s.phase === 'title')
     return (
       <Pop className="center">
@@ -167,6 +179,7 @@ function Center({ s }: { s: State }) {
   const score = r.kind === 'team' && <div className="score"><span className="tA">Grün <b>{r.score.A}</b></span><span className="tB"><b>{r.score.B}</b> Gold</span></div>
   const visible = questionVisible(s)
   const n = s.players.length
+  const dizzy = r.kind === 'schnaps' ? ['', ' tipsy', ' upside'][r.drink] : ''
   const long = (x: string) => (x.length > 70 || (q.opts && !r.ask) ? 'q long' : 'q')
 
   if (s.phase === 'lie') return <Pop className="center">{cat}<h2 className={long(q.q)}>{q.q}</h2><p>Erfindet eine Antwort, die die anderen glauben.</p><p>{Object.keys(r.lies).length} von {n} Lügen sind fertig</p></Pop>
@@ -193,6 +206,8 @@ function Center({ s }: { s: State }) {
   if (s.phase === 'reveal' && r.kind === 'wer') return <RevealWer s={s} />
   if (s.phase === 'reveal' && r.kind === 'blitz') return <Pop className="center"><h2 className="big">{name(s, who)} holt {r.points === 1 ? '1 Punkt' : `${r.points} Punkte`}</h2></Pop>
 
+  if (s.phase === 'order') return <Pop className="center"><h2 className="big">Was darf’s sein, {name(s, who)}?</h2><div className="drinks">{DRINKS.map((d) => <div key={d.name}><b>{d.name}</b><span>{d.how}</span><em className="num">{fmt(d.pays)} Chips</em></div>)}</div><p>Falsch antworten kostet nichts.</p></Pop>
+  if (s.phase === 'quote' && r.kind === 'schnaps') return <Pop className="center"><h2 className="big">{['Wasser', 'Schnaps', 'Doppelter'][r.drink]} für {name(s, who)}</h2>{quotes}</Pop>
   if (s.phase === 'quote')
     return (
       <div className="bigq">
@@ -211,7 +226,7 @@ function Center({ s }: { s: State }) {
     return (
       <Pop className="center" key="bet">
         {cat}{score}
-        {visible && <><h2 className={long(r.ask ?? q.q)}>{r.ask ?? q.q}</h2>{!r.ask && <Opts q={q} tol={r.kind !== 'near'} />}</>}
+        {visible && <><h2 className={long(r.ask ?? q.q) + dizzy}>{r.ask ?? shown(s)}</h2>{!r.ask && <Opts q={q} tol={r.kind !== 'near'} dizzy={r.kind === 'schnaps' && r.drink > 1} />}</>}
         {!visible && r.kind !== 'normal' && r.kind !== 'duel' && <h2 className="q">{r.kind === 'dumm' ? 'Wer fliegt als Erster?' : r.kind === 'geier' ? `Weiß ${name(s, who)} das?` : r.kind === 'blitz' ? `Wie viele Punkte holt ${name(s, who)}?` : 'Wie viel ist euch euer Team wert?'}</h2>}
         {r.kind === 'near' && <p>Wer ist am nächsten dran? Euch selbst zählt ihr nicht mit.</p>}
         {r.kind === 'wer' && <p>Wer hat die meisten Stimmen bekommen?</p>}
@@ -239,6 +254,7 @@ function Center({ s }: { s: State }) {
     return <Pop className="center"><Avatar p={p} className="huge" /><h2 className="big">{p.name} {p.lives > 0 ? 'verliert ein Leben' : 'fliegt!'}</h2></Pop>
   }
   if (s.phase === 'payout') return <Payout s={s} />
+  if (s.phase === 'reveal' && r.kind === 'don') return <RevealDon s={s} />
   if (s.phase === 'reveal' && ['all', 'near', 'geier'].includes(r.kind)) return <RevealAll s={s} />
 
   const typed = r.typed[r.buzzed ?? r.winner ?? who]
@@ -250,8 +266,8 @@ function Center({ s }: { s: State }) {
     <Pop className="center" key={r.q + s.phase}>
       {r.doubling > 0 && <div className="cat">Doppelt oder nichts: {fmt(r.doubling)}</div>}
       {!r.doubling && cat}{score}
-      <h2 className={long(q.q)}>{q.q}</h2>
-      <Opts q={q} solved={solved} tol={r.kind !== 'near'} />
+      <h2 className={long(q.q) + (solved ? '' : dizzy)}>{shown(s)}</h2>
+      <Opts q={q} solved={solved} tol={r.kind !== 'near'} dizzy={!solved && r.kind === 'schnaps' && r.drink > 1} />
       {r.kind === 'near' && <p className="tol">Im Topf: {fmt(nearPot(n))} Chips, genau getroffen das Doppelte</p>}
       {s.phase === 'buzz' && <p>{r.locked.length ? 'Falsch! Jetzt darf die andere Seite.' : 'Wer zuerst buzzert, antwortet.'}</p>}
       {s.phase === 'answer' && <p>{many ? `${Object.keys(r.typed).length} von ${s.players.length} haben geantwortet` : `${name(s, r.buzzed ?? who)} antwortet …`}</p>}
@@ -291,6 +307,40 @@ function Five({ s }: { s: State }) {
       </ol>
       {over && !exact && more.length > 0 && <p className="more">Auch richtig: {more.slice(0, 8).join(', ')}{more.length > 8 && ' …'}</p>}
       <p className="last">{r.last && (r.last.dup ? `${r.last.right || r.last.text} hatten wir schon` : r.last.ok ? !over && <em className="plus">{r.last.right} zählt</em> : <><em className="minus">„{r.last.text}“ zählt nicht</em> {missOpen(r) && <button className="ghost" onClick={host.accept}>Zählt doch</button>}</>)}{!r.last && `Jeder Treffer bringt ${LIST_PAY[l.d]} Chips, alle fünf noch 200 dazu.`}</p>
+    </div>
+  )
+}
+
+/** Steckbrief: Der Sheriff hängt den Führenden aus */
+function Wanted({ s }: { s: State }) {
+  const p = s.players.find((x) => x.id === s.r!.who[0])!
+  return (
+    <motion.div className="center wanted" initial={{ rotate: -14, scale: 1.7, opacity: 0 }} animate={{ rotate: -2, scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 220, damping: 15, delay: 4.2 }}>
+      <h2>Wanted</h2>
+      <img src={BIRDS[p.color]} alt="" />
+      <b>{p.name}</b>
+      <em className="num">{fmt(s.r!.price)} Chips</em>
+      <p>Falsche Antwort, und der Sheriff drückt ab. Wer dagegen gewettet hat, teilt sich das Kopfgeld.</p>
+    </motion.div>
+  )
+}
+
+/** Schutzgeld: Der Don geht reihum, jede Antwort kommt erst, wenn er vor dem Spieler steht. */
+function RevealDon({ s }: { s: State }) {
+  const r = s.r!, q = QUESTIONS[r.q]
+  const past = () => (s.total - (s.pausedLeft ?? (s.until ?? 0) - now())) / 1000
+  const [t, set] = useState(past)
+  useEffect(() => {
+    const x = setInterval(() => set(past()), 100)
+    return () => clearInterval(x)
+  }, [s.until, s.pausedLeft])
+  const i = Math.min(r.who.length - 1, r.who.findLastIndex((_, k) => t >= donAt(k) - 1.4)), id = r.who[i]
+  const shot = i >= 0 && t >= donAt(i)
+  return (
+    <div className="center">
+      <p className="five-q">{q.q}</p>
+      {i < 0 ? <h2>Richtig ist: {solution(q)}</h2> : <h2 key={id}>{name(s, id)}: {r.typed[id] || 'keine Antwort'} {shot && <em className={r.ok[id] ? 'plus' : 'minus'}>{r.ok[id] ? 'verschont' : 'Peng!'}</em>}</h2>}
+      {i >= 0 && <p>Richtig ist: {solution(q)}</p>}
     </div>
   )
 }
@@ -459,6 +509,7 @@ export function Tv() {
     const st = new Stage(canvas.current!)
     st.onLifted = host.lifted
     st.onClink = sfx.clink
+    st.onSound = (n) => sfx[n]()
     if (import.meta.env.DEV) Object.assign(window, { stage: st })
     const fit = () => root.current?.style.setProperty('--felt', st.feltPx() + 'px')
     fit()
@@ -478,7 +529,7 @@ export function Tv() {
     return () => clearTimeout(t)
   }, [s.seq])
   useEffect(() => {
-    if (['title', 'quote', 'sold', 'blitz', 'liste'].includes(s.phase)) sfx.title()
+    if (!(s.phase === 'title' && r && VISITS.includes(r.kind)) && ['title', 'quote', 'sold', 'blitz', 'liste'].includes(s.phase)) sfx.title()
     if (s.phase === 'final') sfx.win()
     if (s.phase === 'voted') sfx.wrong()
     if (s.phase === 'reveal' && r && (isSingle(r.kind) || r.kind === 'duel' || r.kind === 'team' || r.kind === 'blitz' || r.kind === 'liste')) {
@@ -500,7 +551,7 @@ export function Tv() {
   }, [s.phase, intro, stage])
   const playing = s.phase !== 'lobby' && s.phase !== 'final'
   return (
-    <main ref={root} className={'tv ' + (intro ? 'intro' : s.phase)}>
+    <main ref={root} className={'tv ' + (intro ? 'intro' : s.phase) + (r && VISITS.includes(r.kind) ? ' v-' + r.kind : '')}>
       <header>
         <span className="brand">{s.phase !== 'lobby' && 'Die Quote'}</span>
         {playing && r && <span className="round">{r.mod !== 'none' ? MODS[r.mod].name : ROUND[r.kind].name}<i>Runde {s.idx + 1} von {s.plan.length}</i><i>{s.waiting?.length ? `${s.waiting.map((p) => p.name).join(', ')} gleich dabei` : `Mitspielen: ${code}`}</i></span>}

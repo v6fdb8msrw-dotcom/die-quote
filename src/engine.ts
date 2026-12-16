@@ -1,4 +1,4 @@
-import { check, norm } from './text'
+import { check, drunk, norm } from './text'
 export { check, norm }
 import { PROMPTS } from './prompts'
 import { findIn, LIST_MISSES, LIST_NEED, LISTS } from './lists'
@@ -11,14 +11,18 @@ import { CATS, options, QUESTIONS, quick, solution, type Question } from './ques
  * bevor aufgelöst wird (Ausnahme: der Insider).
  */
 
-export type Kind = 'normal' | 'all' | 'duel' | 'team' | 'dumm' | 'bluff' | 'geier' | 'auktion' | 'near' | 'blitz' | 'wer' | 'liste'
+export type Kind = 'normal' | 'all' | 'duel' | 'team' | 'dumm' | 'bluff' | 'geier' | 'auktion' | 'near' | 'blitz' | 'wer' | 'liste' | 'kopfgeld' | 'schnaps' | 'don'
 /** Spezialrunden und wie viele Leute sie mindestens brauchen */
 export const SPECIALS: [Kind, number][] = [['liste', 2], ['all', 2], ['duel', 3], ['dumm', 3], ['team', 4], ['bluff', 3], ['geier', 2], ['auktion', 2], ['near', 3], ['blitz', 2], ['wer', 3]]
+/** Diese Runden lost niemand aus, sie brauchen einen Anlass: Den Sheriff ruft ein klarer Vorsprung, den Don ein verzocktes All-in oder ein Kredit, den Barkeeper eine Pechsträhne */
+export const VISITS: Kind[] = ['kopfgeld', 'don', 'schnaps']
+const isGuestSolo = (k: Kind) => k === 'kopfgeld' || k === 'schnaps'
 export type Mod = 'none' | 'blind' | 'sturz' | 'insider'
 export type Phase =
   | 'lobby' | 'title' | 'stake' | 'quote' | 'bet' | 'lift' | 'answer' | 'reveal' | 'payout' | 'double'
   | 'buzz' | 'say' | 'judge' | 'vote' | 'voted' | 'debts' | 'final'
   | 'lie' | 'bid' | 'sold' | 'blitz' | 'poll' | 'liste'
+  | 'bank' | 'aim' | 'shot' | 'order'
 
 export interface Player {
   id: string
@@ -33,6 +37,10 @@ export interface Player {
   hits: number
   answered: number
   right: number
+  /** Richtige Wetten in Folge, ab drei darf man schießen */
+  streak?: number
+  /** Falsche Wetten in Folge (ab 50 Chips), ab drei kommt der Barkeeper */
+  flops?: number
 }
 export interface Bet {
   /** Spieler-ID, Team „A“/„B“, Bluff-Antwort „o0“ oder Blitz-Bereich „b0“ */
@@ -90,6 +98,8 @@ export interface Round {
   lives?: number
   passes?: number
   pays: Pay[]
+  /** Schnapsrunde: was bestellt wurde, siehe DRINKS */
+  drink: number
   /** Bluff: wahre und erfundene Antworten; `by` sind die Erfinder, leer heißt wahr oder aus dem Vorrat */
   list: { id: string; text: string; by: string[]; ok: boolean }[]
   lies: Record<string, string>
@@ -111,6 +121,8 @@ export interface Settings {
   length: 2 | 3 | 4
   /** abgewählte Spezialrunden */
   off: Kind[]
+  /** Flinte abschaltbar */
+  gun?: boolean
   passes: 1 | 2 | 3
   lives: 1 | 2
 }
@@ -123,6 +135,16 @@ export interface State {
   players: Player[]
   /** Nachzügler: kommen zur nächsten Runde an den Tisch */
   waiting?: Player[]
+  /** Bringt der Besuch einen Kredit, ruht so lange die Phase `hold` */
+  guest?: string
+  hold?: { phase: Phase; left: number; total: number }
+  /** Wer schießt auf wen (`by` ist beim Kopfgeld der Sheriff), und in welcher Runde zuletzt geschossen wurde */
+  gun?: { by: string; at: string | null; amt: number }
+  lastShot?: number
+  /** Jemand hat sich verzockt oder Geld geliehen: Der Don ist unterwegs */
+  heat?: boolean
+  /** Runden, in denen Sheriff, Don oder Barkeeper da waren */
+  visits?: { kind: Kind; at: number; who?: string }[]
   settings: Settings
   plan: PlanItem[]
   idx: number
@@ -149,7 +171,8 @@ export type Msg =
   | { t: 'vote'; pid: string }
   | { t: 'double'; yes: boolean }
   | { t: 'override' }
-  | { t: 'loan' }
+  | { t: 'loan' } | { t: 'shoot'; pid: string }
+  | { t: 'order'; n: number }
   | { t: 'look'; dir: 1 | -1 }
 
 export const START_CHIPS = 1000
@@ -165,6 +188,29 @@ export const RANGES = [{ text: '0 bis 2', to: 2, yes: 3.5 }, { text: '3 bis 5', 
 export const rangeOf = (points: number) => 'b' + RANGES.findIndex((x) => points <= x.to)
 export const nearPot = (n: number) => 50 * n
 const FOOLED = 100
+/** So viele richtige Wetten in Folge laden die Flinte, so viele Chips verliert der Getroffene */
+export const STREAK = 3
+export const LOOT = 100
+/** So viele Runden ist die Flinte danach leer */
+const RELOAD = 3
+/** Name des Schützen beim Kopfgeld */
+export const SHERIFF = 'sheriff'
+/** Schutzgeld: So viel kostet eine falsche Antwort */
+export const PROTECTION = 150
+/** Getränkekarte der Schnapsrunde: Je härter der Drink, desto unleserlicher die Frage und desto höher das Trinkgeld */
+export const DRINKS = [
+  { name: 'Wasser', how: 'Klare Frage', pays: 150, hard: 1 },
+  { name: 'Schnaps', how: 'Die Buchstaben tanzen', pays: 300, hard: 0.85 },
+  { name: 'Doppelter', how: 'Die Frage steht kopf, auch die Antworten tanzen', pays: 600, hard: 0.65 },
+]
+/** So viel zahlt der Sheriff, wenn der Gejagte es weiß */
+export const BOUNTY = 300
+/** Ab diesem Vorsprung vor dem Zweiten kommt der Sheriff */
+const LEAD = 1.3
+/** So viele Runden hat der Tisch danach mindestens Ruhe vor dem Sheriff: einmal reihum plus drei */
+export const sheriffGap = (players: number) => players + 3
+/** Abstand zwischen zwei Besuchen in Runden */
+const VISIT_GAP = 4
 
 /** „Nenne fünf“: darauf kann man setzen, Quoten je Schwierigkeit */
 export const LIST_RANGES = [{ text: '0 bis 2', to: 2, yes: [2.8, 2.2, 1.6] }, { text: '3 oder 4', to: 4, yes: [2.6, 2.4, 3.2] }, { text: 'Alle 5', to: Infinity, yes: [1.8, 3, 5] }]
@@ -188,6 +234,7 @@ export const P = (s: State, id: string) => s.players.find((p) => p.id === id)!
 export const isAllIn = (amt: number, chips: number) => amt > 0 && amt >= chips * ALLIN_SHARE
 export const loanCost = (nth: number) => (nth === 0 ? 150 : 200)
 export const debt = (p: Player) => p.loans.reduce((a, b) => a + b, 0)
+export const worth = (p: Player) => p.chips - debt(p)
 /** Grobe Menge für den Fernseher: 1 wenig, 2 mittel, 3 viel – mehr erfährt niemand. */
 export const rough = (amt: number) => (amt <= 0 ? 0 : amt < 100 ? 1 : amt < 300 ? 2 : 3)
 
@@ -317,7 +364,7 @@ export function makePlan(s: State, rng: Rng): PlanItem[] {
 /** Geschätzte Dauer der Partie in Minuten, auf 5 gerundet (mit Testspielern gemessen). */
 export function minutes(s: State): number {
   const n = s.players.length
-  const sum = makePlan(s, () => 0.5).reduce((a, x) => a + (x.kind === 'dumm' ? 6.5 : 1.15 + n * 0.05), 0)
+  const sum = makePlan(s, () => 0.5).reduce((a, x) => a + (x.kind === 'dumm' ? 6.5 : 1.15 + n * 0.05), 0) + (s.settings.length === 2 ? 2.5 : 4) * 1.3
   return Math.max(5, Math.round(sum / 5) * 5)
 }
 
@@ -349,6 +396,7 @@ function pick(s: State, rng: Rng, want: number[], fits: (q: Question) => boolean
 const SECS: Partial<Record<Phase, number>> = {
   title: 4.5, stake: 15, quote: 4.2, bet: 40, lift: 7, answer: 30, reveal: 8, payout: 7, double: 12,
   buzz: 25, say: 15, judge: 12, vote: 25, voted: 5, lie: 50, bid: 30, sold: 5, blitz: 60, poll: 30, liste: 60,
+  bank: 6.5, aim: 15, shot: 8, order: 14,
 }
 const isOpen = (x: Question) => !x.opts && x.tol === undefined
 /** „Der Dümmste fliegt“: leichte offene Fragen und als einzige Runde auch Trickfragen */
@@ -363,8 +411,11 @@ const FITS: Partial<Record<Kind, (q: Question) => boolean>> = {
   bluff: (x) => !!x.free && x.c !== 'emoji' && !/ oder |Nenne/.test(x.q),
   near: (x) => x.tol !== undefined,
   blitz: (x) => !!quick(x).opts,
+  // Nur Auswahlfragen: Beim Don gibt es keinen Streit um Tippfehler
+  don: (x) => x.opts?.length === 3,
+  schnaps: (x) => x.tol === undefined && x.c !== 'emoji' && x.q.length > 30,
 }
-const LEVEL: Partial<Record<Kind, number[]>> = { dumm: [1, 2], bluff: [2, 3], geier: [2, 3], near: [1, 2, 3], blitz: [1, 2, 3] }
+const LEVEL: Partial<Record<Kind, number[]>> = { dumm: [1, 2], bluff: [2, 3], geier: [2, 3], kopfgeld: [2, 3], schnaps: [1, 2], don: [2, 3], near: [1, 2, 3], blitz: [1, 2, 3] }
 /** Frage für „Wer von uns?“; benutzte stehen als negative Nummern in `used`. */
 function pickPrompt(s: State, rng: Rng): string {
   let free = PROMPTS.map((_, i) => i).filter((i) => !s.used.includes(-1 - i))
@@ -397,7 +448,8 @@ function go(s: State, phase: Phase, now: number, secs = SECS[phase]) {
 
 export function start(s: State, now: number, rng: Rng) {
   if (s.players.length < 2) return
-  s.players.forEach((p) => Object.assign(p, { chips: START_CHIPS, loans: [], bets: 0, hits: 0, answered: 0, right: 0 }))
+  s.players.forEach((p) => Object.assign(p, { chips: START_CHIPS, loans: [], bets: 0, hits: 0, answered: 0, right: 0, streak: 0, flops: 0, }))
+  Object.assign(s, { guest: undefined, hold: undefined, gun: undefined, lastShot: undefined, visits: [], heat: false })
   s.log = []
   s.plan = makePlan(s, rng)
   s.idx = -1
@@ -407,7 +459,7 @@ export function start(s: State, now: number, rng: Rng) {
 const here = (s: State) => s.players.filter((p) => p.online).map((p) => p.id)
 /** Wer gegangen ist, hält den Tisch nicht auf: Seine Runden rutschen nach hinten, bis er wieder da ist. */
 function playable(s: State, it: PlanItem): boolean {
-  if (['normal', 'duel', 'blitz', 'liste'].includes(it.kind)) return it.who.every((i) => P(s, i)?.online)
+  if (['normal', 'duel', 'blitz', 'liste', 'kopfgeld', 'schnaps'].includes(it.kind)) return it.who.every((i) => P(s, i)?.online)
   return here(s).length >= (SPECIALS.find(([k]) => k === it.kind)?.[1] ?? 2)
 }
 /** Nachzügler setzen sich dazu und bekommen noch eine eigene Runde. */
@@ -419,6 +471,11 @@ function seatWaiting(s: State, rng: Rng) {
   s.waiting = []
 }
 
+/** Angetrunken weiß man weniger: Der Drink bestimmt die Quoten. */
+function pour(s: State, r: Round) {
+  const id = r.who[0], p = odds(s.stats, P(s, id).name, QUESTIONS[r.q]) * DRINKS[r.drink].hard
+  r.quotes[id] = { yes: quote(p), no: quote(1 - p) }
+}
 function nextRound(s: State, now: number, rng: Rng) {
   s.idx++
   if (s.idx < s.plan.length) {
@@ -438,7 +495,7 @@ function nextRound(s: State, now: number, rng: Rng) {
   }
   const it = s.plan[s.idx]
   const ids = here(s).length >= 2 ? here(s) : s.players.map((p) => p.id)
-  const everyone = ['all', 'dumm', 'team', 'bluff', 'near', 'wer'].includes(it.kind)
+  const everyone = ['don', 'all', 'dumm', 'team', 'bluff', 'near', 'wer'].includes(it.kind)
   const mix = shuffle(ids, rng)
   const half = Math.floor(ids.length / 2)
   const mixed = rng() < 0.4 ? [1] : rng() < 0.7 ? [2] : [3]
@@ -448,7 +505,7 @@ function nextRound(s: State, now: number, rng: Rng) {
     kind: it.kind, mod: it.mod, who: everyone ? ids : it.who, teams: { A: mix.slice(0, half), B: mix.slice(half, half * 2) },
     q, quotes: {}, bets: {}, selfStake: null, typed: {}, ok: {}, insider: null, doubling: 0, doubled: false, overrides: [],
     step: 0, buzzed: null, locked: [], winner: null, score: { A: 0, B: 0 }, count: 1, turn: 0, wrong: [],
-    judged: {}, votes: {}, loser: null, lifeLost: [], pays: [],
+    judged: {}, votes: {}, loser: null, lifeLost: [], pays: [], drink: 1,
     list: [], lies: {}, nope: [], bids: {}, price: 0, polls: {}, ask: li >= 0 ? LISTS[li].q : it.kind === 'wer' ? pickPrompt(s, rng) : null, points: 0, last: null,
     li, found: [], miss: [],
   }
@@ -471,6 +528,11 @@ function nextRound(s: State, now: number, rng: Rng) {
     r.price = Math.max(0, r5(P(s, id).chips * 0.25))
     r.quotes[id] = quotesFor(s, id, QUESTIONS[q], 'none')
   }
+  if (it.kind === 'kopfgeld') {
+    r.quotes[it.who[0]] = quotesFor(s, it.who[0], QUESTIONS[q], 'none')
+    r.price = clamp(r5(P(s, it.who[0]).chips * 0.2), 100, 600)
+  }
+  if (it.kind === 'schnaps') pour(s, r)
   // Auf den Nächsten am Ziel: man selbst zählt nicht mit, darum gibt es einen Gegner weniger
   if (it.kind === 'near') for (const id of ids) r.quotes[id] = { yes: clamp(ids.length - 1, 2, 5), no: 0 }
   if (it.kind === 'blitz') RANGES.forEach((x, i) => (r.quotes['b' + i] = { yes: x.yes, no: 0 }))
@@ -485,7 +547,7 @@ function nextRound(s: State, now: number, rng: Rng) {
     for (const id of ids) r.quotes[id] = { yes: Math.max(2, ids.length - 1), no: 0 }
   }
   if (it.mod === 'insider') r.insider = shuffle(ids.filter((i) => !it.who.includes(i)), rng)[0]
-  go(s, 'title', now, it.kind === 'normal' && it.mod === 'none' ? 3.5 : 6.5)
+  go(s, 'title', now, it.kind === 'schnaps' ? 6 : VISITS.includes(it.kind) ? 10 : it.kind === 'normal' && it.mod === 'none' ? 3.5 : 6.5)
 }
 
 /** Wer darf in dieser Runde wetten? */
@@ -493,7 +555,8 @@ export function bettors(s: State): string[] {
   const r = s.r
   if (!r) return []
   const ids = s.players.map((p) => p.id)
-  return ['normal', 'duel', 'geier', 'auktion', 'blitz', 'liste'].includes(r.kind) ? ids.filter((i) => !r.who.includes(i)) : ids
+  if (r.kind === 'don') return []
+  return isSolo(r.kind) || r.kind === 'duel' ? ids.filter((i) => !r.who.includes(i)) : ids
 }
 /** Wer tippt gerade eine Antwort? */
 export function answering(s: State): string[] {
@@ -502,9 +565,11 @@ export function answering(s: State): string[] {
   return r.kind === 'geier' ? s.players.map((p) => p.id) : r.who
 }
 /** Nur einer steht im Mittelpunkt */
-export const isSolo = (k: Kind) => k === 'normal' || k === 'geier' || k === 'auktion' || k === 'blitz' || k === 'liste'
+export const isSolo = (k: Kind) => k === 'normal' || k === 'geier' || k === 'auktion' || k === 'blitz' || k === 'liste' || k === 'kopfgeld' || k === 'schnaps'
 /** Nach der Auflösung zählt genau eine Antwort */
-export const isSingle = (k: Kind) => k === 'normal' || k === 'auktion'
+export const isSingle = (k: Kind) => k === 'normal' || k === 'auktion' || k === 'kopfgeld' || k === 'schnaps'
+/** Schutzgeld: Wann der Don beim i-ten Spieler abdrückt (Sekunden nach der Auflösung) */
+export const donAt = (i: number) => 3 + i * 2.2
 /** Reihenfolge, in der die Antworten aufgedeckt werden: der Spannendste zuletzt */
 export function revealOrder(s: State): string[] {
   const r = s.r!
@@ -546,16 +611,20 @@ const isBlindBet = (r: Round) => r.mod === 'blind' || r.kind === 'duel' || r.kin
 export function questionVisible(s: State): boolean {
   const r = s.r
   if (!r) return false
-  if (s.phase === 'title' || s.phase === 'stake' || s.phase === 'quote' || s.phase === 'double' || s.phase === 'bid' || s.phase === 'sold') return false
+  if (s.phase === 'title' || s.phase === 'stake' || s.phase === 'quote' || s.phase === 'order' || s.phase === 'double' || s.phase === 'bid' || s.phase === 'sold' || s.phase === 'bank' || s.phase === 'aim' || s.phase === 'shot') return false
   if (s.phase === 'bet' || s.phase === 'lift') return !isBlindBet(r)
   return s.phase !== 'vote' && s.phase !== 'voted' && !(r.kind === 'dumm' && s.phase === 'payout')
 }
 
+/** Fragetext, wie ihn gerade alle sehen: in der Schnapsrunde verschwimmen die Buchstaben bis zur Auflösung */
+export const shown = (s: State) => (s.r!.kind === 'schnaps' && (s.phase === 'bet' || s.phase === 'lift' || s.phase === 'answer') && s.r!.drink ? drunk(QUESTIONS[s.r!.q].q) : QUESTIONS[s.r!.q].q)
+
 function afterTitle(s: State, now: number) {
   const r = s.r!
   if (r.kind === 'normal') return r.mod === 'blind' ? go(s, 'quote', now) : go(s, 'stake', now)
-  if (r.kind === 'duel' || r.kind === 'geier') return go(s, 'quote', now)
-  if (r.kind === 'all' || r.kind === 'near') return go(s, 'answer', now)
+  if (r.kind === 'schnaps') return go(s, 'order', now)
+  if (r.kind === 'duel' || r.kind === 'geier' || isGuestSolo(r.kind)) return go(s, 'quote', now)
+  if (r.kind === 'all' || r.kind === 'near' || r.kind === 'don') return go(s, 'answer', now)
   if (r.kind === 'bluff') return go(s, 'lie', now)
   if (r.kind === 'auktion') return go(s, 'bid', now)
   if (r.kind === 'wer') return go(s, 'poll', now)
@@ -606,7 +675,7 @@ function afterBet(s: State, now: number, rng: Rng) {
     return go(s, 'reveal', now, 2.6 * (r.who.length + 1) + 2)
   }
   if (r.kind === 'dumm') return go(s, 'say', now)
-  if (r.kind === 'geier' || r.kind === 'auktion') return go(s, 'answer', now)
+  if (r.kind === 'geier' || r.kind === 'auktion' || isGuestSolo(r.kind)) return go(s, 'answer', now)
   if (r.kind === 'near') return go(s, 'reveal', now, 2.2 * (r.who.length + 1) + 3)
   if (r.kind === 'bluff') return go(s, 'reveal', now, 3 * bluffOrder(r).length + 5)
   if (r.kind === 'blitz' || r.kind === 'liste') return go(s, r.kind, now)
@@ -631,6 +700,10 @@ function afterAnswer(s: State, now: number) {
     return go(s, 'bet', now)
   }
   if (r.kind === 'near') return go(s, 'bet', now)
+  if (r.kind === 'don') {
+    for (const id of r.who) r.ok[id] = solves(r.typed[id] ?? '', q)
+    return go(s, 'reveal', now, donAt(r.who.length) + 1.5)
+  }
   if (r.kind === 'geier') {
     for (const p of s.players) r.ok[p.id] = solves(r.typed[p.id] ?? '', q)
     return go(s, 'reveal', now, 2.6 * (s.players.length + 1) + 2)
@@ -667,6 +740,10 @@ function settleBet(s: State, pid: string, won: boolean, quoteV: number, label: s
   const p = P(s, pid)
   p.bets++
   if (won) p.hits++
+  p.streak = won ? (p.streak ?? 0) + 1 : 0
+  // Kleine Einsätze zählen nicht, sonst könnte man den Barkeeper billig anlocken
+  p.flops = won ? 0 : (p.flops ?? 0) + (b.amt >= 50 ? 1 : 0)
+  if (!won && isAllIn(b.amt, p.chips)) s.heat = true
   pay(s, pid, won ? profit(b.amt, quoteV - 1, p.chips, blind) : -b.amt, label, won)
 }
 
@@ -689,6 +766,8 @@ function afterReveal(s: State, now: number, rng: Rng) {
       const bet = r.bets[b]
       if (bet && !bet.pass) settleBet(s, b, (bet.side === 'yes') === ok, r.quotes[id][bet.side], bet.side === 'yes' ? 'weiß es' : 'weiß es nicht', r.mod === 'blind')
     }
+    // Der Pflichteinsatz ist kein freiwilliges All-in
+    if (!ok && stake > SELF_MIN && isAllIn(stake, me.chips)) s.heat = true
     pay(s, id, gain, 'auf sich selbst', ok)
   } else if (r.kind === 'all') {
     for (const id of r.who) log(s, id, r.ok[id])
@@ -717,6 +796,7 @@ function afterReveal(s: State, now: number, rng: Rng) {
     }
     if (r.kind === 'auktion') {
       log(s, id, ok)
+      if (!ok && isAllIn(r.price, P(s, id).chips)) s.heat = true
       pay(s, id, ok ? PRIZE[QUESTIONS[r.q].d] : -r.price, ok ? 'Frage ersteigert und gewusst' : 'Gebot verloren', ok)
     } else {
       for (const p of s.players) if (r.typed[p.id] !== undefined) log(s, p.id, r.ok[p.id])
@@ -727,6 +807,34 @@ function afterReveal(s: State, now: number, rng: Rng) {
         for (const i of knew) pay(s, i, Math.max(5, r5(r.price / knew.length)), 'Anteil an der Beute', true)
       }
     }
+  } else if (isGuestSolo(r.kind)) {
+    const id = r.who[0], ok = r.ok[id]
+    log(s, id, ok)
+    const right: string[] = []
+    for (const b of bettors(s)) {
+      const bet = r.bets[b]
+      if (!bet || bet.pass) continue
+      settleBet(s, b, (bet.side === 'yes') === ok, r.quotes[id][bet.side], bet.side === 'yes' ? 'weiß es' : 'weiß es nicht', false)
+      if (!ok && bet.side === 'no') right.push(b)
+    }
+    if (ok) pay(s, id, r.kind === 'kopfgeld' ? BOUNTY : DRINKS[r.drink].pays, r.kind === 'kopfgeld' ? 'Kopfgeld selbst kassiert' : `${DRINKS[r.drink].name} und trotzdem gewusst`, true)
+    else if (r.kind === 'kopfgeld') {
+      const loot = Math.min(r.price, Math.max(0, P(s, id).chips))
+      pay(s, id, -loot, 'vom Sheriff erwischt', false)
+      if (loot) for (const i of right) pay(s, i, Math.max(5, r5(loot / right.length)), 'Anteil am Kopfgeld', true)
+    }
+  } else if (r.kind === 'don') {
+    const right = r.who.filter((i) => r.ok[i])
+    let pot = 0
+    for (const id of r.who) {
+      log(s, id, r.ok[id])
+      if (r.ok[id]) continue
+      const fee = Math.min(PROTECTION, Math.max(0, P(s, id).chips))
+      pot += fee
+      pay(s, id, -fee, 'Schutzgeld', false)
+    }
+    // Wussten es alle, zahlt der Don
+    for (const id of right) pay(s, id, pot ? Math.max(100, r5(pot / right.length)) : 100, pot ? 'Anteil am Schutzgeld' : 'Der Don zahlt', true)
   } else if (r.kind === 'near') {
     const won = closest(r, r.who)
     for (const id of bettors(s)) {
@@ -796,7 +904,44 @@ function afterPayout(s: State, now: number, rng: Rng) {
     r.doubled = true
     return go(s, 'double', now)
   }
+  roundOver(s, now, rng)
+}
+
+/** Zwischen den Runden: Die Flinte wird geladen, oder jemand kündigt seinen Besuch an. */
+function roundOver(s: State, now: number, rng: Rng) {
+  if (s.settings.gun !== false && s.idx - (s.lastShot ?? -RELOAD) >= RELOAD && here(s).length >= 2) {
+    const by = [...s.players].filter((p) => p.online && (p.streak ?? 0) >= STREAK).sort((a, b) => b.streak! - a.streak!)[0]
+    if (by) {
+      by.streak = 0
+      s.lastShot = s.idx
+      s.gun = { by: by.id, at: null, amt: 0 }
+      return go(s, 'aim', now)
+    }
+  }
+  invite(s)
   nextRound(s, now, rng)
+}
+/** Sheriff, Don oder Barkeeper: kommt, wer einen Anlass hat und am seltensten da war. */
+function invite(s: State) {
+  const past = (s.visits ??= []), max = s.settings.length === 2 ? 1 : 2
+  // Nicht als letzte Runde und nie zwei Besuche dicht hintereinander
+  if (s.idx >= s.plan.length - 1 || s.idx - (past.at(-1)?.at ?? -1) < VISIT_GAP || here(s).length < 2) return
+  const can = (k: Kind) => !s.settings.off.includes(k) && past.filter((x) => x.kind === k).length < max
+  const times = (k: Kind) => past.filter((x) => x.kind === k).length
+  const [top, second] = ranking(s).filter((p) => p.online)
+  const sad = [...s.players].filter((p) => p.online && p.id !== top.id && ((p.flops ?? 0) >= STREAK || (!times('schnaps') && s.idx > s.plan.length * 0.35 && worth(p) < worth(top) / 2))).sort((a, b) => worth(a) - worth(b))[0]
+  const why: Partial<Record<Kind, boolean>> = { // Nie zweimal denselben jagen, sonst bekommt einer den ganzen Abend Prügel
+    kopfgeld: !!second && !past.some((x) => x.kind === 'kopfgeld' && (x.who === top.id || s.idx + 1 - x.at < sheriffGap(s.players.length))) && worth(top) >= START_CHIPS * 1.5 && worth(top) >= worth(second) * LEAD, don: s.heat || (!times('don') && s.idx > s.plan.length * 0.6), schnaps: !!sad }
+  const kind = VISITS.filter((k) => why[k] && can(k)).sort((a, b) => times(a) - times(b))[0]
+  if (!kind) return
+  if (kind === 'schnaps') sad.flops = 0
+  if (kind === 'don') s.heat = false
+  past.push({ kind, at: s.idx + 1, who: kind === 'kopfgeld' ? top.id : undefined })
+  s.plan.splice(s.idx + 1, 0, { kind, mod: 'none', who: kind === 'don' ? [] : [kind === 'kopfgeld' ? top.id : sad.id] })
+}
+function fire(s: State, now: number, at: string) {
+  s.gun = { by: s.gun!.by, at, amt: Math.min(LOOT, Math.max(0, P(s, at).chips)) }
+  go(s, 'shot', now)
 }
 
 // --- Der Dümmste fliegt ---
@@ -881,13 +1026,41 @@ export function advance(s: State, now: number, rng: Rng) {
     case 'stake':
       s.r!.selfStake ??= defaultStake(s, s.r!.who[0])
       return go(s, 'quote', now)
+    case 'order': return go(s, 'quote', now, 5.5)
     case 'quote': return go(s, 'bet', now)
     case 'bet': return go(s, 'lift', now)
     case 'lift': return afterBet(s, now, rng)
     case 'answer': return afterAnswer(s, now)
-    case 'reveal': return afterReveal(s, now, rng)
+    case 'reveal': {
+      const r = s.r!, id = r.who[0]
+      if (r.kind !== 'kopfgeld' || r.ok[id]) return afterReveal(s, now, rng)
+      // Erst knallt es, dann wird abgerechnet
+      s.gun = { by: SHERIFF, at: id, amt: Math.min(r.price, Math.max(0, P(s, id).chips)) }
+      return go(s, 'shot', now, 6.5)
+    }
     case 'payout': return afterPayout(s, now, rng)
-    case 'double': return nextRound(s, now, rng)
+    case 'double': return roundOver(s, now, rng)
+    // Wer trödelt, trifft automatisch den Führenden
+    case 'aim': return fire(s, now, ranking(s).find((p) => p.online && p.id !== s.gun!.by)?.id ?? s.players.find((p) => p.id !== s.gun!.by)!.id)
+    case 'shot': {
+      const g = s.gun!
+      if (g.by === SHERIFF) {
+        s.gun = undefined
+        return afterReveal(s, now, rng)
+      }
+      P(s, g.at!).chips -= g.amt
+      P(s, g.by).chips += g.amt
+      s.gun = undefined
+      invite(s)
+      return nextRound(s, now, rng)
+    }
+    case 'bank': {
+      const h = s.hold!
+      go(s, h.phase, now, Math.max(8, h.left / 1000))
+      s.total = Math.max(h.total, s.total)
+      s.hold = s.guest = undefined
+      return
+    }
     case 'buzz': return buzzWon(s, now, null)
     case 'say': return go(s, 'judge', now)
     case 'judge': return afterJudge(s, now, rng)
@@ -961,6 +1134,23 @@ export function act(s: State, pid: string, m: Msg, now: number, rng: Rng): boole
       if (me.chips >= LOAN_LIMIT || r.bets[pid] || r.bids[pid] !== undefined || !['lie', 'bid', 'poll', 'title', 'stake', 'quote', 'bet', 'answer', 'double'].includes(s.phase)) return false
       me.loans.push(loanCost(me.loans.length))
       me.chips += LOAN
+      s.heat = true
+      // Beim Wetten und Bieten bringt der Bankvogel das Geld persönlich
+      if (['bet', 'stake', 'bid'].includes(s.phase)) {
+        s.hold = { phase: s.phase, left: Math.max(0, (s.until ?? now) - now), total: s.total }
+        s.guest = pid
+        go(s, 'bank', now)
+      }
+      return true
+    case 'order':
+      if (s.phase !== 'order' || r.who[0] !== pid || !DRINKS[m.n]) return false
+      r.drink = m.n
+      pour(s, r)
+      advance(s, now, rng)
+      return true
+    case 'shoot':
+      if (s.phase !== 'aim' || s.gun?.by !== pid || m.pid === pid || !s.players.some((p) => p.id === m.pid)) return false
+      fire(s, now, m.pid)
       return true
     case 'selfStake': {
       if (!selfOpen || r.who[0] !== pid) return false
@@ -1118,6 +1308,10 @@ export interface View {
   you: string | null
   /** Wartet auf die nächste Runde */
   waits: boolean
+  /** Zu wem der Bankvogel gerade kommt */
+  guest: string | null
+  gun: { by: string; at: string | null; amt: number } | null
+  streak: number
   full: boolean
   phase: Phase
   left: number | null
@@ -1134,18 +1328,22 @@ export interface View {
     buzzed: string | null; locked: string[]; score: Round['score']
     ok: boolean | null; overrides: number; overrode: boolean
     turn: string | null; judged: boolean | null; wrong: Wrong[]; myVote: string | null; loser: string | null
-    pays: Pay[]; doubleWin: number; seq: number
+    pays: Pay[]; drink: number; don: { at: number; ok: boolean } | null; doubleWin: number; seq: number
     count: number; list: { id: string; text: string; mine: boolean }[]; lied: string | null; nope: boolean
     found: string[]; miss: string[]
     myBid: number | null; price: number; prize: number; points: number; last: Round['last']; polled: string | null
   }
 }
 export function viewFor(s: State, pid: string | null, now: number): View {
+  const guest = s.phase === 'bank' ? s.guest! : null
+  const self = s.players.find((p) => p.id === pid)
+  // Während des Besuchs bleibt das Handy auf seiner Seite stehen, damit nichts Angetipptes verloren geht
+  if (s.phase === 'bank' && s.hold) s = { ...s, phase: s.hold.phase }
   const r = s.r
   const q = r ? QUESTIONS[r.q] : null
   const open = s.phase === 'reveal' || s.phase === 'payout' || s.phase === 'judge'
   return {
-    you: s.players.some((p) => p.id === pid) ? pid : null, waits: !!s.waiting?.some((p) => p.id === pid), full: s.players.length >= MAX_PLAYERS, phase: s.phase,
+    you: s.players.some((p) => p.id === pid) ? pid : null, waits: !!s.waiting?.some((p) => p.id === pid), guest, gun: s.gun ?? null, streak: self?.streak ?? 0, full: s.players.length >= MAX_PLAYERS, phase: s.phase,
     left: s.pausedLeft ?? (s.until === null ? null : Math.max(0, s.until - now)),
     paused: s.pausedLeft !== null,
     players: s.players.map((p) => ({ id: p.id, name: p.name, color: p.color, photo: '', online: p.online, chips: p.chips, lives: p.lives, debt: debt(p), loans: p.loans.length })),
@@ -1153,7 +1351,7 @@ export function viewFor(s: State, pid: string | null, now: number): View {
     r: !r || !q ? null : {
       kind: r.kind, mod: r.mod, who: r.who, teams: r.teams,
       cat: r.li >= 0 ? CATS[LISTS[r.li].c] : r.ask ? 'Wer von uns?' : CATS[q.c], d: r.li >= 0 ? LISTS[r.li].d : q.d,
-      q: questionVisible(s) ? (r.ask ?? q.q) : null, solution: open && r.kind !== 'wer' && r.kind !== 'blitz' && r.kind !== 'liste' ? solution(q) : null,
+      q: questionVisible(s) ? (r.ask ?? shown(s)) : null, solution: open && r.kind !== 'wer' && r.kind !== 'blitz' && r.kind !== 'liste' ? solution(q) : null,
       opts: questionVisible(s) && !r.ask && s.phase !== 'lie' ? options(r.kind === 'blitz' ? quick(q) : q) : null, tol: r.ask || r.kind === 'near' ? null : (q.tol ?? null),
       quotes: r.quotes, targets: pid ? targets(s, pid) : [], bettor: !!pid && bettors(s).includes(pid),
       myBet: pid ? (r.bets[pid] ?? null) : null,
@@ -1166,7 +1364,8 @@ export function viewFor(s: State, pid: string | null, now: number): View {
       turn: r.kind === 'dumm' ? dummTurn(s) : null,
       judged: pid ? (r.judged[pid] ?? null) : null,
       wrong: s.phase === 'vote' ? r.wrong : [], myVote: pid ? (r.votes[pid] ?? null) : null, loser: r.loser,
-      pays: s.phase === 'payout' ? r.pays : [],
+      pays: s.phase === 'payout' ? r.pays : [], drink: r.drink,
+      don: s.phase === 'reveal' && r.kind === 'don' && pid && r.who.includes(pid) ? { at: donAt(r.who.indexOf(pid)), ok: r.ok[pid] } : null,
       doubleWin: r.pays.find((p) => p.text === 'auf sich selbst')?.delta ?? 0, seq: s.seq,
       count: r.count, list: r.list.map((x) => ({ id: x.id, text: x.text, mine: !!pid && x.by.includes(pid) })),
       lied: pid ? (r.lies[pid] ?? null) : null, nope: !!pid && r.nope.includes(pid),

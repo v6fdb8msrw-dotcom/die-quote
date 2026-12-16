@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { acceptMiss, act, advance, rangeOf, SPECIALS, type Kind, check, solves, debt, flip, join, loanCost, mergeStats, newState, P, profit, quotesFor, start, tick, viewFor, type State } from './engine'
+import { acceptMiss, act, advance, ranking, rangeOf, SPECIALS, type Kind, check, solves, debt, flip, join, loanCost, mergeStats, newState, P, profit, quotesFor, start, tick, viewFor, type State } from './engine'
 import { botStep } from './bots'
 import { findIn, LISTS } from './lists'
 import { CATS, options, QUESTIONS, quick, type Question } from './questions'
@@ -331,6 +331,95 @@ describe('Ganze Partien', () => {
   })
 })
 
+it('Flinte: drei richtige Wetten laden sie, der Getroffene zahlt an den Schützen', () => {
+  let shots = 0
+  for (let seed = 1; seed < 12; seed++) {
+    const [s, rng] = game(5, seed)
+    let t = 0
+    while (s.phase !== 'final' && t < 4e7) {
+      t += 1000
+      const before = s.phase
+      const g = s.gun, sum = s.players.reduce((a, p) => a + p.chips, 0), had = g?.at ? P(s, g.at).chips : 0
+      tick(s, t, rng)
+      if (before === 'shot' && s.phase !== 'shot' && g!.by !== 'sheriff') {
+        shots++
+        expect(s.players.reduce((a, p) => a + p.chips, 0)).toBe(sum)
+        expect(g!.at).not.toBe(g!.by)
+        expect(P(s, g!.at!).chips).toBe(had - g!.amt)
+      }
+      botStep(s, s.players.map((p) => p.id), t, rng)
+    }
+    expect(s.phase).toBe('final')
+  }
+  expect(shots).toBeGreaterThan(5)
+})
+it('Kredit: Der Bankvogel unterbricht kurz, danach geht die Wette weiter und Blindes bleibt geheim', () => {
+  for (let seed = 1; ; seed++) {
+    const [s, rng] = game(4, seed)
+    if (s.r!.mod !== 'blind') continue
+    while (s.phase !== 'bet') advance(s, 0, rng)
+    const id = s.players.find((p) => p.id !== s.r!.who[0])!.id
+    P(s, id).chips = 0
+    expect(act(s, id, { t: 'loan' }, 5000, rng)).toBe(true)
+    expect(s.phase).toBe('bank')
+    const v = viewFor(s, id, 5000)
+    expect([v.phase, v.guest, v.r!.q]).toEqual(['bet', id, null])
+    advance(s, 6000, rng)
+    expect(s.phase).toBe('bet')
+    expect(s.until!).toBeGreaterThan(13000)
+    break
+  }
+})
+it('Sheriff, Don und Barkeeper kommen nur nach Anlass, mit Abstand, und rechnen richtig ab', () => {
+  const seen: Record<string, number> = { kopfgeld: 0, don: 0, schnaps: 0 }
+  let shot = 0
+  for (let seed = 1; seed < 30; seed++) {
+    const [s, rng] = game(5, seed)
+    let t = 0, idx = -1, last = -9, had = 0
+    const hunted: string[] = [], when: number[] = []
+    while (s.phase !== 'final' && t < 4e7) {
+      t += 1000
+      tick(s, t, rng)
+      const r = s.r
+      if (r?.kind === 'don') {
+        if (s.idx !== idx) { idx = s.idx; seen.don++; expect(idx - last).toBeGreaterThanOrEqual(4); last = idx }
+        expect(s.phase).not.toBe('bet')
+        if (s.phase === 'payout') for (const x of r.pays) expect(r.ok[x.pid] ? x.delta >= 100 : x.delta <= 0, x.text).toBe(true)
+      }
+      if (r && (r.kind === 'kopfgeld' || r.kind === 'schnaps')) {
+        const id = r.who[0]
+        if (s.idx !== idx) {
+          idx = s.idx
+          seen[r.kind]++
+          expect(idx - last).toBeGreaterThanOrEqual(4)
+          last = idx
+          if (r.kind === 'kopfgeld') {
+            expect(ranking(s)[0].id).toBe(id)
+            expect(hunted).not.toContain(id)
+            if (when.length) expect(idx - when.at(-1)!).toBeGreaterThanOrEqual(s.players.length + 3)
+            hunted.push(id)
+            when.push(idx)
+          }
+        }
+        if (s.phase === 'lift' || s.phase === 'answer') had = P(s, id).chips
+        if (s.phase === 'answer' && r.kind === 'schnaps') expect(viewFor(s, id, t).r!.q === QUESTIONS[r.q].q).toBe(r.drink === 0)
+        if (s.phase === 'shot' && s.gun?.by === 'sheriff') { shot++; expect(r.ok[id]).toBe(false) }
+        if (s.phase === 'payout' && r.pays.length) {
+          const lost = r.kind === 'kopfgeld' ? Math.min(r.price, had) : 0
+          expect(P(s, id).chips).toBe(had + (r.ok[id] ? (r.kind === 'kopfgeld' ? 300 : [150, 300, 600][r.drink]) : -lost))
+        }
+      }
+      botStep(s, s.players.map((p) => p.id), t, rng)
+      for (const p of s.players) viewFor(s, p.id, t)
+    }
+    expect(s.phase).toBe('final')
+  }
+  console.log('Besuche in 29 Partien', seen, 'Schüsse vom Sheriff', shot)
+  expect(seen.kopfgeld).toBeGreaterThan(15)
+  expect(seen.don).toBeGreaterThan(10)
+  expect(seen.schnaps).toBeGreaterThan(10)
+  expect(shot).toBeGreaterThan(3)
+})
 it('Nachname reicht, aber nur bei Fragen nach Menschen', () => {
   const ask = (q: string, a: string[], alt?: string[]) => ({ c: 'musik', d: 1, q, a, alt }) as Question
   expect(solves('Jackson', ask('Wer sang „Thriller“?', ['Michael Jackson']))).toBe(true)

@@ -193,3 +193,4 @@ form.join.ph { justify-content: flex-end; gap: 0; } .join .logo { font-size: min
 
 .field.code { text-align: center; letter-spacing: .3em; text-indent: .3em; font-weight: 800; }
 .join .link { background: none; border: 0; padding: 12px; width: 100%; color: var(--soft); font: inherit; font-size: 15px; text-decoration: underline; }
+.lobby .code { font-size: calc(var(--u) * 1.9); opacity: .8; margin-top: calc(var(--u) * -.6); } .lobby .code b { letter-spacing: .14em; }

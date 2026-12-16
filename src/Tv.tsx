@@ -99,6 +99,7 @@ function Lobby({ s }: { s: State }) {
       <Logo />
       <a className="qr" href={url} target="_blank" rel="noreferrer" aria-label="Als Spieler beitreten" dangerouslySetInnerHTML={{ __html: qr }} />
       <p>{s.players.length ? `${s.players.length} von 10 am Tisch` : 'Mit dem Handy scannen und Platz nehmen'}</p>
+      <p className="code">In der App den Code <b>{code}</b> eingeben</p>
     </Pop>
   )
 }

@@ -429,6 +429,9 @@ export class Stage {
     this.cut = Math.min(1, this.cut + dt / this.cutDur)
     if (was < 1) this.hold = 0
     else this.hold += dt
+    // die Verfolgerkamera steht in der Tischmitte, genau da, wo der Topf hängt
+    if (this.shot.kind === 'chase') this.rig.visible = false
+    else if (this.potState !== 'away' && this.cut > 0.6) this.rig.visible = true
     const g = this.target()
     const m = new T.Matrix4().lookAt(g.p, g.look, v(0, 1, 0))
     const q = new T.Quaternion().setFromRotationMatrix(m)
@@ -630,9 +633,11 @@ export class Stage {
       if (!el) continue
       const head = x.fig.gone ? x.group.position.clone().setY(1.7) : x.fig.root.getWorldPosition(v()).setY(1.98)
       const p = head.lerp(x.dir.clone().multiplyScalar(1.5).setY(TOP_Y + 0.1), top).project(this.cam)
-      const sx = (p.x * 0.5 + 0.5) * w
+      let sx = (p.x * 0.5 + 0.5) * w
       let sy = Math.max(h * 0.06, (-p.y * 0.5 + 0.5) * h)
       let show = p.z < 1 && sx > 30 && sx < w - 30 && sy > -60 && sy < h * 0.97 && this.shot.kind !== 'final' && (this.shot.kind !== 'close' || this.shot.ids[0] === x.id) && !(this.shot.kind === 'lobby' && sx < h * 0.64)
+      // Nahaufnahme: fest neben den Kopf, sonst verdeckt das Schild beim Strecken das Gesicht
+      if (this.shot.kind === 'close') { const k = ease(this.cut); sx += h * 0.28 * k; sy += (h * 0.1 - sy) * k }
       if (top < 0.5) {
         // nicht über Rundenanzeige und Knöpfe legen, Nachbarn nicht überdecken
         if (sx < h * 0.36) sy = Math.max(sy, h * 0.2)

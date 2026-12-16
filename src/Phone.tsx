@@ -301,6 +301,7 @@ function BetForm({ v, me, ask }: { v: V; me: View['players'][0]; ask: Ask }) {
   const [amt, set] = useState(0)
   const label = (id: string) => (id === 'A' ? 'Team Grün' : id === 'B' ? 'Team Gold' : r.kind === 'blitz' || r.kind === 'liste' ? betText(id) : r.list.find((x) => x.id === id)?.text ?? (id === v.you ? 'Ich' : nameOf(v, id)))
   const ready = on && side && amt >= 10
+  const go = useRef<HTMLButtonElement>(null) // kleine Handys: nach der Auswahl zu den Chips rollen
   return (
     <>
       {r.q ? <p className="pq">{r.q}</p> : <p className="pq">{r.kind === 'normal' || r.kind === 'duel' ? `${r.cat}, ${['', 'leicht', 'mittel', 'schwer'][r.d]}` : ROUND[r.kind].name}</p>}
@@ -314,12 +315,12 @@ function BetForm({ v, me, ask }: { v: V; me: View['players'][0]; ask: Ask }) {
       {r.kind === 'dumm' && <h2>Wer fliegt als Erster?</h2>}
       {r.kind === 'team' && <h2>{single ? `Setz auf ${label(on)}` : 'Welches Team gewinnt?'}</h2>}
       {r.kind === 'all' && <h2>Auf wen wettest du?</h2>}
-      {!single && <div className={'list' + (r.kind === 'bluff' ? '' : ' grid')}>{r.targets.map((id) => { const p = v.players.find((x) => x.id === id); return <button key={id} className={on === id ? 'on' : ''} aria-pressed={on === id} onClick={() => setOn(id)}>{p && <Avatar p={p} />}<span><b>{label(id)}</b>{r.kind !== 'all' && r.kind !== 'bluff' && `Quote ${q1(r.quotes[id].yes)}`}</span></button> })}</div>}
+      {!single && <div className={'list' + (r.kind === 'bluff' ? '' : ' grid')}>{r.targets.map((id) => { const p = v.players.find((x) => x.id === id); return <button key={id} className={on === id ? 'on' : ''} aria-pressed={on === id} onClick={() => { setOn(id); requestAnimationFrame(() => go.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })) }}>{p && <Avatar p={p} />}<span><b>{label(id)}</b>{r.kind !== 'all' && r.kind !== 'bluff' && `Quote ${q1(r.quotes[id].yes)}`}</span></button> })}</div>}
       {sides && on && <div className="two"><button className={'yes' + (side === 'yes' ? ' on' : '')} aria-pressed={side === 'yes'} onClick={() => setSide('yes')}>Weiß es<b className="num">{q1(r.quotes[on].yes)}</b></button><button className={'nope' + (side === 'no' ? ' on' : '')} aria-pressed={side === 'no'} onClick={() => setSide('no')}>Weiß es nicht<b className="num">{q1(r.quotes[on].no)}</b></button></div>}
       {r.insider && <div className="insider"><b>Nur du siehst das</b>{r.insider.map((i) => <p key={i.pid}>{nameOf(v, i.pid)}: {!i.bet ? 'überlegt noch' : i.bet.pass ? 'setzt aus' : `${fmt(i.bet.amt)} auf „weiß es${i.bet.side === 'yes' ? '' : ' nicht'}“`}</p>)}</div>}
       <Stake amt={amt} set={set} me={me} />
       <Loan me={me} ask={ask} />
-      <button className="go" disabled={!ready} onClick={() => ready && ask({ t: 'bet', on, side, amt })}>Verdeckt setzen</button>
+      <button className="go" ref={go} disabled={!ready} onClick={() => ready && ask({ t: 'bet', on, side, amt })}>Verdeckt setzen</button>
       <button className="ghost wide" onClick={() => ask({ t: 'pass' })}>Diese Runde aussetzen</button>
     </>
   )

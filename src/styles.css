@@ -86,7 +86,7 @@ form.join.ph { display: flex; align-items: center; justify-content: center; gap:
 .cam { width: 132px; height: 132px; border-radius: 50%; background: #e9e1cf; display: grid; place-items: center; overflow: hidden; color: #55584f; } .cam svg { width: 38px; height: 38px; } .cam img { width: 100%; height: 100%; object-fit: cover; } .cam input { position: absolute; opacity: 0; width: 1px; height: 1px; } .cam:focus-within { outline: 3px solid #d99a2b; outline-offset: 3px; }
 .field { width: 100%; font-size: 21px; font-weight: 600; padding: 15px 18px; border-radius: 16px; border: 1.5px solid #cfc6b2; background: var(--card); user-select: text; -webkit-user-select: text; }
 .err, .join .err { color: var(--red); font-weight: 600; }
-.ph .go { width: 100%; padding: 16px; font-size: 19px; }
+.ph .go { scroll-margin-bottom: 18px; width: 100%; padding: 16px; font-size: 19px; }
 .ph h2 { font-size: 28px; } .ph .hint { color: var(--soft); font-size: 15px; }
 .ph .wait { margin: auto; text-align: center; display: grid; gap: 10px; justify-items: center; } .wait p { color: var(--soft); } .ph .wait h2.huge { font-size: 54px; }
 .pq { color: #4c544d; font-weight: 600; } .pq.strong { font-size: 23px; color: var(--ink); line-height: 1.25; } .ph .sol { font-size: 36px; }

@@ -10,7 +10,7 @@ Partyspiel für 2 bis 10 Leute in einem Raum: Fernseher oder Laptop zeigt den 3D
 - Die Quote erscheint groß, bevor die Frage kommt. Danach Kamera von oben auf den Tisch.
 - Chips fliegen in den Lostopf, der am Haken nach oben aus dem Bild gezogen wird.
 - Grafik: 3D-Pub mit Holzboden. Die Figuren sind die **Pechvögel** (zehn Vögel mit Croupier-Fliege), sie sind das Erkennungszeichen des Spiels. Keine Menschen.
-- Alles kostenlos, kein Cloudflare. Vor dem Veröffentlichen Tim fragen.
+- Alles kostenlos, kein Cloudflare. Veröffentlicht unter https://v6fdb8msrw-dotcom.github.io/die-quote/ (von Tim freigegeben): Jeder Push auf `main` geht nach wenigen Minuten online (`.github/workflows/deploy.yml`). Das Repo ist öffentlich, deshalb Commits nur mit der noreply-Adresse.
 
 ## Spezialrunden
 
@@ -26,7 +26,10 @@ Liste und Mindestspielerzahl: `SPECIALS` in `engine.ts`, Namen und Erklärung: `
 - `src/host.ts` Spielstand auf dem Fernseher, `src/net.ts` Verbindung (trystero/WebRTC), `src/bots.ts` Testspieler.
 - `src/Tv.tsx` Fernseher, `src/Phone.tsx` Handy, `src/parts.tsx` Farben, Figurennamen, gemeinsame Teile.
 - `src/pub/room.ts` Raum, `src/pub/figures.ts` Pechvögel, `src/pub/stage.ts` Kamera, Chips, Topf, Federn, Rausflug.
-- `src/questions.ts` und `questions2.ts`: über 1.200 Fragen im Format `Schwierigkeit|Frage|Antwort;Variante|Zusatz`. Zusatz: drei falsche Antworten (A bis D) oder `~10` (Schätzfrage, erlaubte Abweichung). **Schwierigkeit (Tims Vorgabe):** 1 = Allgemeinbildung (Hauptstadt von Norwegen), 2 = kann man wissen, beide frei beantwortet. 3 und unbekannte Jahreszahlen immer mit A bis D (Test prüft das). Nichts, was jedes Kleinkind weiß („Wie viele Beine hat ein Pferd?“). Fünfter Teil „?“: frei, Auswahl nur in „60 Sekunden“; „+“: taugt auch für die Bluff-Runde. Schwerpunkt Sport, Autos, Erdkunde, Musik, Film (`WEIGHT` in `engine.ts`), neue Fragen in `questions3.ts`. Kategorie-Runde „Nenne fünf“: Listen in `lists.ts`, alles Richtige muss drinstehen, Wechselndes mit festem Zeitraum. „Der Dümmste fliegt“ nimmt nur offene leichte Fragen, Schätzfragen gibt es nur im Schätzduell.
+- **Fragen:** 5.188 Fragen und 135 Listen. Neue Fragen gehören nach `src/fragen/` (eine Datei je Thema, eingebunden in `index.ts`, gelesen von `lies.ts`). Blockformat: `@kategorie|Schwierigkeit|Frage mit {}`, darunter Zeilen `Stichwort=Antwort;Variante`. `2!` = Schwierigkeit 2, aber immer mit Auswahl. `#kategorie` = danach das alte Zeilenformat. Vergleich von Antworten: `text.ts`.
+- **Trickfragen** (Kategorie `falle`) kommen nur bei „Der Dümmste fliegt“ vor (Tims Vorgabe, ein Test sichert das ab).
+- Nach neuen Fragen prüfen: `nice npx vitest run --config tools/fragen.config.ts` schreibt Auffälliges nach `/tmp/fragen.txt` und sinngleiche Fragen nach `/tmp/dopplungen.json`.
+- Ältere Fragen stehen in `src/questions.ts` und `questions2.ts` im Format `Schwierigkeit|Frage|Antwort;Variante|Zusatz`. Zusatz: drei falsche Antworten (A bis D) oder `~10` (Schätzfrage, erlaubte Abweichung). **Schwierigkeit (Tims Vorgabe):** 1 = Allgemeinbildung (Hauptstadt von Norwegen), 2 = kann man wissen, beide frei beantwortet. 3 und unbekannte Jahreszahlen immer mit A bis D (Test prüft das). Nichts, was jedes Kleinkind weiß („Wie viele Beine hat ein Pferd?“). Fünfter Teil „?“: frei, Auswahl nur in „60 Sekunden“; „+“: taugt auch für die Bluff-Runde. Schwerpunkt Sport, Autos, Erdkunde, Musik, Film (`WEIGHT` in `engine.ts`), weitere ältere Fragen in `questions3.ts`. Kategorie-Runde „Nenne fünf“: Listen in `lists.ts` und `lists2.ts`, alles Richtige muss drinstehen, Wechselndes mit festem Zeitraum. „Der Dümmste fliegt“ nimmt nur offene leichte Fragen, Schätzfragen gibt es nur im Schätzduell.
 - `src/pub/solo.ts`: einzelner 3D-Vogel für die Figurenwahl am Handy. `src/pub/chips.ts`: Chips.
 - Neue Vögel: `BIRD` und `spec` in `figures.ts`, `COLORS`/`LOOKS` in `parts.tsx`, `featherMats` in `stage.ts`, dann `node tools/portraits.mjs`. Handy-Hintergrund: `node tools/backdrop.mjs`.
 
@@ -34,4 +37,4 @@ Liste und Mindestspielerzahl: `SPECIALS` in `engine.ts`, Namen und Erklärung: `
 
 - `npm run dev` (Port 5185), `npx tsc --noEmit`, `npx vitest run`, `npx vite build`
 - `?net=local&bots=5` spielt mit Testspielern ohne Internetverbindung zwischen Tabs, `?speed=N` beschleunigt, `?join=CODE` ist die Handy-Ansicht.
-- Echte Handys im selben WLAN: Dev-Server laufen lassen, `http://localhost:5185` öffnen, QR-Code scannen. Der Dev-Server reicht die Nachrichten weiter (`vite.config.ts`, `net.ts`). Die veröffentlichte Fassung nutzt stattdessen WebRTC und braucht https, das ist noch nicht mit echten Handys getestet.
+- Echte Handys im selben WLAN: Dev-Server laufen lassen, `http://localhost:5185` öffnen, QR-Code scannen. Der Dev-Server reicht die Nachrichten weiter (`vite.config.ts`, `net.ts`). Die veröffentlichte Fassung nutzt stattdessen WebRTC und braucht https. Geprüft mit simulierten Handys, noch nicht mit echten.

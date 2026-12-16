@@ -376,7 +376,7 @@ function RevealWer({ s }: { s: State }) {
           </li>
         ))}
       </ul>
-      <motion.div className="solution ok" initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 2.4, type: 'spring', stiffness: 200, damping: 14 }}>{won.length ? `${won.map((i) => name(s, i)).join(' und ')}!` : 'Keiner hat abgestimmt'}</motion.div>
+      <motion.div className="solution ok" initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 2.4, type: 'spring', stiffness: 200, damping: 14 }}>{won.length ? `${won.map((i) => name(s, i)).join(', ').replace(/, ([^,]*)$/, ' und $1')}!` : 'Keiner hat abgestimmt'}</motion.div>
     </div>
   )
 }

@@ -28,6 +28,7 @@ describe('Fragen', () => {
       for (const a of q.opts ? [q.a[0]] : q.a) expect(solves(a, q), q.q + ' → ' + a).toBe(true)
       // Schweres nie ohne Auswahl
       if (!q.opts && q.tol === undefined) expect(q.d, q.q).toBeLessThan(3)
+      if (q.c === 'falle') expect(q.opts ?? q.alt, q.q).toBeUndefined()
       expect(CATS[q.c], q.c).toBeTruthy()
       if (q.alt) { expect(new Set(options(quick(q))).size, q.q).toBe(4); for (const o of q.alt) expect(solves(o, q), q.q + ' → ' + o).toBe(false) }
       if (q.opts) {
@@ -291,7 +292,8 @@ describe('Spezialrunden', () => {
       for (let i = 0; s.phase !== 'final' && i < 5000; i++) {
         const q = QUESTIONS[s.r?.q ?? 0]
         if (s.r && s.phase === 'answer') expect(!!q.opts || (s.r.kind === 'near' ? q.tol !== undefined : q.d < 3 && q.tol === undefined), s.r.kind + ': ' + q.q).toBe(true)
-        if (s.r?.kind === 'dumm' && s.phase === 'say') expect(q.d === 1 && !q.opts, q.q).toBe(true)
+        if (s.r?.kind === 'dumm' && s.phase === 'say') expect((q.d === 1 || q.c === 'falle') && !q.opts, q.q).toBe(true)
+        else if (s.r && s.phase !== 'title' && !['dumm', 'wer', 'liste'].includes(s.r.kind)) expect(q.c, s.r.kind).not.toBe('falle')
         advance(s, 0, rng)
       }
     }

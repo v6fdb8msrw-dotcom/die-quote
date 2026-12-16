@@ -1,4 +1,5 @@
-import { check, norm } from './engine'
+import { MORE_LISTS } from './lists2'
+import { check, norm } from './text'
 
 /**
  * „Nenne fünf“: Kategorie|Schwierigkeit|Frage|Antwort;Variante/Antwort/…
@@ -99,7 +100,7 @@ alltag|1|Nenne 5 Sternzeichen.|Widder/Stier/Zwillinge;Zwilling/Krebs/Löwe/Jungf
 alltag|2|Nenne 5 der 7 Todsünden.|Hochmut;Stolz;Eitelkeit;Übermut/Habgier;Geiz;Gier;Habsucht/Wollust;Lust;Unkeuschheit/Zorn;Wut/Völlerei;Maßlosigkeit;Gefräßigkeit/Neid;Eifersucht;Missgunst/Trägheit;Faulheit
 koerper|2|Nenne 5 Muskeln im menschlichen Körper.|Bizeps/Trizeps/Latissimus;Lat;Latissimus dorsi/Quadrizeps;Oberschenkelmuskel;Beinstrecker;Quads/Deltamuskel;Deltoideus;Delta;Schultermuskel;Schulter/Brustmuskel;Pectoralis;Brust/Trapezmuskel;Trapezius;Trapez;Nacken;Kapuzenmuskel/Gesäßmuskel;Gluteus;Gluteus maximus;Po;Arsch/Bauchmuskel;Bauch;Bauchmuskeln;Sixpack;Rectus abdominis/Wadenmuskel;Wade;Waden;Gastrocnemius/Soleus;Schollenmuskel/Beinbeuger;Hamstrings;Bizeps femoris/Adduktoren;Adduktor/Abduktoren;Abduktor/Rhomboiden;Rautenmuskel/Rückenstrecker;Erector spinae;unterer Rücken/Serratus;Sägemuskel/Zwerchfell/Kaumuskel;Masseter/Herzmuskel;Herz/Brachialis/Schneidermuskel;Sartorius/Rotatorenmanschette/Zunge/Hüftbeuger;Iliopsoas;Lendenmuskel/Schräge Bauchmuskeln;Obliques;schräger Bauchmuskel/Unterarmmuskel;Unterarm;Brachioradialis/Teres major/Beckenboden/Schienbeinmuskel;Tibialis
 `
-export const LISTS: List[] = RAW.trim().split('\n').map((line) => {
+export const LISTS: List[] = (RAW.trim() + '\n' + MORE_LISTS.trim()).split('\n').map((line) => {
   const [c, d, q, a] = line.split('|')
   return { c, d: Number(d), q, a: a.split('/').map((x) => x.split(';')) }
 })

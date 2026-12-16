@@ -1,3 +1,5 @@
+import { check, norm } from './text'
+export { check, norm }
 import { PROMPTS } from './prompts'
 import { findIn, LIST_MISSES, LIST_NEED, LISTS } from './lists'
 import { CATS, options, QUESTIONS, quick, solution, type Question } from './questions'
@@ -186,37 +188,6 @@ export const rough = (amt: number) => (amt <= 0 ? 0 : amt < 100 ? 1 : amt < 300 
 
 // ---------- Antworten prüfen ----------
 
-const WORDS = ['null', 'eins', 'zwei', 'drei', 'vier', 'fuenf', 'sechs', 'sieben', 'acht', 'neun', 'zehn', 'elf', 'zwoelf', 'dreizehn', 'vierzehn', 'fuenfzehn', 'sechzehn', 'siebzehn', 'achtzehn', 'neunzehn', 'zwanzig']
-export function norm(x: string): string {
-  let t = x.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
-  t = t.normalize('NFD').replace(/[̀-ͯ]/g, '')
-  t = t.replace(/(\d)\.(?=\d{3})/g, '$1').replace(/[^a-z0-9,]+/g, ' ').replace(/,(?!\d)/g, ' ').trim()
-  t = t.replace(/^(der|die|das|ein|eine|einen|the|im|in|am|beim|auf|aus)\s+/, '')
-  const w = WORDS.indexOf(t)
-  return w >= 0 ? String(w) : t.replace(/\s+/g, '')
-}
-function lev(a: string, b: string): number {
-  let row = Array.from({ length: b.length + 1 }, (_, i) => i)
-  for (let i = 1; i <= a.length; i++) {
-    const next = [i]
-    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
-    row = next
-  }
-  return row[b.length]
-}
-export function check(text: string, answers: string[]): boolean {
-  if (answers.some((a) => a === text.trim())) return true
-  const t = norm(text)
-  if (!t) return false
-  return answers.some((a) => {
-    const n = norm(a)
-    if (t === n) return true
-    if (/\d/.test(n)) return new RegExp('^' + n + '[a-z]+$').test(t)
-    if (/\d/.test(t)) return false
-    return lev(t, n) <= (n.length >= 9 ? 2 : n.length >= 5 ? 1 : 0)
-  })
-}
-
 /** Passt die Antwort zur Frage? Auswahl: genau die richtige Option. Schätzfrage: nah genug dran. */
 export function solves(text: string, q: Question): boolean {
   if (q.opts) return norm(text) === norm(q.a[0])
@@ -330,19 +301,23 @@ export function makePlan(s: State, rng: Rng): PlanItem[] {
 }
 
 /** Diese Kategorien kommen öfter dran */
-const WEIGHT: Record<string, number> = { sport: 4, autos: 3, erde: 3, musik: 3, film: 3, netz: 2, essen: 2, marken: 2 }
+const WEIGHT: Record<string, number> = { sport: 4, autos: 3, erde: 3, musik: 3, film: 3, netz: 2, essen: 2, marken: 2, welt: 2, schule: 2, spruch: 2 }
 function pick(s: State, rng: Rng, want: number[], fits: (q: Question) => boolean = () => true): number {
-  const free = (ds: number[]) => QUESTIONS.map((_, i) => i).filter((i) => !s.used.includes(i) && ds.includes(QUESTIONS[i].d) && fits(QUESTIONS[i]))
+  const ok = (q: Question) => fits(q) && (q.c !== 'falle' || fits === dumb)
+  const free = (ds: number[]) => {
+    const used = new Set(s.used)
+    return QUESTIONS.map((_, i) => i).filter((i) => !used.has(i) && ds.includes(QUESTIONS[i].d) && ok(QUESTIONS[i]))
+  }
   let pool = free(want)
   if (!pool.length) pool = free([1, 2, 3])
   if (!pool.length) {
     // Vorrat leer: nur die Fragen dieser Art wieder freigeben
-    s.used = s.used.filter((i) => i < 0 || !fits(QUESTIONS[i]))
+    s.used = s.used.filter((i) => i < 0 || !ok(QUESTIONS[i]))
     pool = free(want)
     if (!pool.length) pool = free([1, 2, 3])
   }
   // erst Kategorie, dann Frage, damit große Kategorien nicht dominieren
-  const cats = [...new Set(pool.map((i) => QUESTIONS[i].c))].flatMap((c) => Array<string>(WEIGHT[c] ?? 1).fill(c))
+  const cats = [...new Set(pool.map((i) => QUESTIONS[i].c))].flatMap((c) => Array<string>(c === 'falle' ? 14 : WEIGHT[c] ?? 1).fill(c))
   const cat = cats[Math.floor(rng() * cats.length)]
   const inCat = pool.filter((i) => QUESTIONS[i].c === cat)
   const i = inCat[Math.floor(rng() * inCat.length)]
@@ -355,18 +330,20 @@ const SECS: Partial<Record<Phase, number>> = {
   buzz: 25, say: 15, judge: 12, vote: 25, voted: 5, lie: 50, bid: 30, sold: 5, blitz: 60, poll: 30, liste: 60,
 }
 const isOpen = (x: Question) => !x.opts && x.tol === undefined
+/** „Der Dümmste fliegt“: leichte offene Fragen und als einzige Runde auch Trickfragen */
+const dumb = (x: Question) => isOpen(x) && (x.d === 1 || x.c === 'falle')
 /** Schätzfragen gibt es nur im Schätzduell, wo der Nächste gewinnt */
 const noGuess = (x: Question) => x.tol === undefined
 const FITS: Partial<Record<Kind, (q: Question) => boolean>> = {
   // laut antworten: nur offene Fragen. Am Buzzer: nichts mit 50:50 und nichts zum Schätzen
-  dumm: isOpen,
+  dumm: dumb,
   duel: (x) => x.opts?.length !== 1 && x.tol === undefined,
   team: (x) => x.opts?.length !== 1 && x.tol === undefined,
   bluff: (x) => !!x.free && x.c !== 'emoji' && !/ oder |Nenne/.test(x.q),
   near: (x) => x.tol !== undefined,
   blitz: (x) => !!quick(x).opts,
 }
-const LEVEL: Partial<Record<Kind, number[]>> = { dumm: [1], bluff: [2, 3], geier: [2, 3], near: [1, 2, 3], blitz: [1, 2, 3] }
+const LEVEL: Partial<Record<Kind, number[]>> = { dumm: [1, 2], bluff: [2, 3], geier: [2, 3], near: [1, 2, 3], blitz: [1, 2, 3] }
 /** Frage für „Wer von uns?“; benutzte stehen als negative Nummern in `used`. */
 function pickPrompt(s: State, rng: Rng): string {
   let free = PROMPTS.map((_, i) => i).filter((i) => !s.used.includes(-1 - i))
@@ -802,7 +779,7 @@ function afterJudge(s: State, now: number, rng: Rng) {
     r.pays = []
     return go(s, 'payout', now)
   }
-  r.q = pick(s, rng, [1], FITS.dumm)
+  r.q = pick(s, rng, LEVEL.dumm!, FITS.dumm)
   go(s, 'say', now)
 }
 function afterVote(s: State, now: number, rng: Rng) {
@@ -824,7 +801,7 @@ function afterVoted(s: State, now: number, rng: Rng) {
   const id = r.loser!
   if (P(s, id).lives > 0) {
     Object.assign(r, { turn: 0, wrong: [], votes: {}, judged: {}, loser: null })
-    r.q = pick(s, rng, [1], FITS.dumm)
+    r.q = pick(s, rng, LEVEL.dumm!, FITS.dumm)
     return go(s, 'say', now)
   }
   r.pays = []

@@ -1,5 +1,7 @@
 import { MORE } from './questions2'
 import { MORE3 } from './questions3'
+import { BLOCKS } from './fragen'
+import { read } from './fragen/lies'
 
 /**
  * Fragen. Format je Zeile: Schwierigkeit|Frage|Antwort;erlaubte Variante;…
@@ -360,12 +362,12 @@ const RAW: Record<string, string> = {
 2|Was ist ein Viertel von einem Drittel als Bruch?|1/12;ein Zwölftel;Zwölftel|1/7;2/3;3/4|?
 1|Welche Zahl kommt als Nächstes: 1, 1, 2, 3, 5, 8?|13|10;11;16|?
 2|Welcher Buchstabe ist der zehnte im Alphabet?|J|H;I;K|?
-3|In welchem Monat fand die Oktoberrevolution nach unserem Kalender statt?|November|Oktober;September;Dezember|+
-3|Wie oft kommt die Ziffer 9 in den Zahlen von 1 bis 100 vor?|20|10;11;19|+
-3|Wie viele Grad liegen um 3:15 Uhr zwischen den Uhrzeigern?|7,5|0;15;30|+
+2|In welchem Monat fand die Oktoberrevolution nach unserem Kalender statt?|November|Oktober;September;Dezember|+
+2|Wie oft kommt die Ziffer 9 in den Zahlen von 1 bis 100 vor?|20|10;11;19|+
+2|Wie viele Grad liegen um 3:15 Uhr zwischen den Uhrzeigern?|7,5|0;15;30|+
 2|Wie viele Handschläge gibt es, wenn sich 5 Leute alle einmal die Hand geben?|10|5;15;20|?
-3|Wie viele Quadrate hat ein Feld aus 2 mal 2 Kästchen insgesamt?|5|4;6;8|+
-3|Welches Wort wird kürzer, wenn man zwei Buchstaben hinzufügt?|Kurz|Lang;Wort;Knapp|+
+2|Wie viele Quadrate hat ein Feld aus 2 mal 2 Kästchen insgesamt?|5|4;6;8|+
+2|Welches Wort wird kürzer, wenn man zwei Buchstaben hinzufügt?|Kurz|Lang;Wort;Knapp|+
 `,
 }
 
@@ -379,14 +381,15 @@ export const solution = (q: Question) => (q.tol !== undefined ? fmt(q.a[0]) : q.
 /** In „60 Sekunden“ wird getippt statt geschrieben: dort bekommt auch Wissbares eine Auswahl. */
 export const quick = (q: Question): Question => (q.alt ? { ...q, opts: q.alt } : q)
 
-const ALL = [...Object.entries(RAW), ...Object.entries(MORE), ...Object.entries(MORE3)]
-export const QUESTIONS: Question[] = ALL.flatMap(([c, block]) =>
-  block.trim().split('\n').map((line) => {
-    const [d, q, a, x, plus] = line.split('|')
-    const base = { c, d: Number(d), q, a: a.split(';') }
-    if (c === 'stimmts') return { ...base, opts: [a === 'Stimmt' ? 'Quatsch' : 'Stimmt'] }
-    if (x?.startsWith('~')) return { ...base, tol: Number(x.slice(1)) }
-    if (plus === '?') return { ...base, alt: x.split(';'), free: true }
-    return x ? { ...base, opts: x.split(';'), free: plus === '+' } : base
-  }),
-)
+function line(c: string, text: string): Question {
+  const [d, q, a, x, plus] = text.split('|')
+  const base = { c, d: Number(d), q, a: a.split(';') }
+  // Trickfragen werden nur in „Der Dümmste fliegt“ gestellt und immer laut beantwortet
+  if (c === 'falle') return base
+  if (c === 'stimmts') return { ...base, opts: [a === 'Stimmt' ? 'Quatsch' : 'Stimmt'] }
+  if (x?.startsWith('~')) return { ...base, tol: Number(x.slice(1)) }
+  if (plus === '?') return { ...base, alt: x.split(';'), free: true }
+  return x ? { ...base, opts: x.split(';'), free: plus === '+' } : base
+}
+const OLD = [RAW, MORE, MORE3].flatMap((x) => Object.entries(x)).flatMap(([c, block]) => block.trim().split('\n').map((x) => line(c, x)))
+export const QUESTIONS: Question[] = [...OLD, ...BLOCKS.flatMap((b) => read(b, line))]

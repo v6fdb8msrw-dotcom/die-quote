@@ -51,7 +51,7 @@ function changed() {
   snap = { s, v: snap.v + 1 }
   listeners.forEach((f) => f())
   push()
-  if (!BOTS) save('game4', { code, s, at: now() }, sessionStorage)
+  if (!BOTS) save('game7', { code, s, at: now() }, sessionStorage)
 }
 let lastPhase = ''
 function afterStep() {
@@ -64,7 +64,7 @@ function afterStep() {
 
 export function boot() {
   if (code) return
-  const old = BOTS ? null : load<{ code: string; s: State; at: number } | null>('game4', null, sessionStorage)
+  const old = BOTS ? null : load<{ code: string; s: State; at: number } | null>('game7', null, sessionStorage)
   if (old?.s) {
     code = old.code
     s = old.s
@@ -106,6 +106,8 @@ export function boot() {
       if (pid && act(s, pid, m, now(), rng)) {
         if (m.t === 'bet' || m.t === 'selfStake' || m.t === 'bid') sfx.chips()
         if (m.t === 'buzz') sfx.buzz()
+        if (m.t === 'kampf') sfx.chips()
+        if (m.t === 'dieb' || m.t === 'omen' || m.t === 'verhoer') sfx.clink()
         if (m.t === 'answer' && s.phase === 'heiss' && s.nade?.last) (s.nade.last.ok ? sfx.right : s.nade.last.dup ? sfx.tick : sfx.wrong)()
         if (s.phase === 'blitz' && m.t === 'answer') (s.r!.last!.ok ? sfx.right : sfx.wrong)()
         if (s.r?.kind === 'liste' && m.t === 'answer') (s.r.last!.dup ? sfx.tick : s.r.last!.ok ? sfx.right : sfx.wrong)()

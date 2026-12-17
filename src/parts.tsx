@@ -2,11 +2,15 @@ import { animate, motion } from 'motion/react'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { CardId, Kind, Mod, Player } from './engine'
 
-export const COLORS = ['#c8482f', '#2468b0', '#d9981c', '#7650b0', '#13988c', '#d94c84', '#4f8a35', '#3a3d48', '#7d8a99', '#7d4f2e']
+export const COLORS = ['#c8482f', '#2468b0', '#d9981c', '#7650b0', '#13988c', '#d94c84', '#4f8a35', '#3a3d48', '#7d8a99', '#7d4f2e',
+  // 10 bis 14 Sonderfiguren, 15 bis 21 wieder wählbar, ab 22 Sonderfiguren
+  '#b9b5ab', '#25262f', '#33323a', '#6b4022', '#1c2440', '#8c5a86', '#3f8f96', '#a3702c', '#a82a3a', '#5c7fb8', '#6f7a4a', '#2b2740', '#33507c', '#2a2d38', '#5a2f7d', '#7a1f2b', '#6b5a3a', '#a03a44']
 /** Die Pechvögel, gleiche Reihenfolge wie COLORS und die Figuren im Pub */
-export const LOOKS = ['Gockel Günther', 'Papagei Paco', 'Ente Elfriede', 'Eule Eulalia', 'Pfau Fabrizio', 'Flamingo Fiona', 'Tukan Toni', 'Pinguin Pit', 'Kakadu Karla', 'Pleitegeier Gerd']
+export const LOOKS = ['Gockel Günther', 'Papagei Paco', 'Ente Elfriede', 'Eule Eulalia', 'Pfau Fabrizio', 'Flamingo Fiona', 'Tukan Toni', 'Pinguin Pit', 'Kakadu Karla', 'Pleitegeier Gerd',
+  'Bankvogel', 'Don Krähone', 'Schluckspecht', 'Sheriff', 'Elster Estelle', 'Strauß Stefan', 'Pelikan Pelle', 'Kiwi Kevin', 'Specht Sepp', 'Möwe Moni', 'Dodo Detlef', 'Flattermann', 'Wachtmeister', 'Diebische Elster', 'Uhu Ulf', 'Richter Marabu', 'Kuckuck Kalle', 'Pater Storch']
 const art = import.meta.glob<string>('./birds/*.webp', { eager: true, import: 'default' })
 export const BIRDS = LOOKS.map((_, i) => art[`./birds/${i}.webp`])
+
 export const fmt = (n: number) => n.toLocaleString('de-DE').replace('-', '−')
 export const signed = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '±') + fmt(Math.abs(n))
 export const q1 = (n: number) => n.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
@@ -16,12 +20,13 @@ export const ROUND: Record<Kind, { name: string; how: string }> = {
   all: { name: 'Alle gegen alle', how: 'Gleiche Frage für alle. Erst tippen, dann auf einen Mitspieler wetten.' },
   duel: { name: 'Kopf an Kopf', how: 'Zwei am Buzzer. Wettet auf den Sieger, bevor die Frage kommt.' },
   team: { name: 'Team-Buzzer', how: 'Zwei Teams, drei Fragen. Alle setzen auf ihr eigenes Team.' },
-  dumm: { name: 'Der Dümmste fliegt', how: 'Reihum laut antworten. Wettet vorher, wer als Erster fliegt.' },
+  dumm: { name: 'Der Dümmste fliegt', how: 'Reihum eine Frage, Antwort eintippen. Wettet vorher, wer als Erster fliegt.' },
   bluff: { name: 'Bluff-Runde', how: 'Jeder erfindet eine falsche Antwort. Findet die Wahrheit. Wer andere reinlegt, kassiert.' },
   geier: { name: 'Pleitegeier', how: 'Der Führende gegen alle. Weiß er es nicht, teilen sich die Schlauen seine Beute.' },
   kopfgeld: { name: 'Kopfgeld', how: 'Der Sheriff jagt den Führenden, sobald der zu weit vorne liegt. Weiß er es nicht, knallt es.' },
+  gericht: { name: 'Vor Gericht', how: 'Der Richter besucht den mit den meisten Schulden. Eine richtige Antwort streicht die Hälfte.' },
   don: { name: 'Schutzgeld', how: 'Verzockt sich jemand, kommt Don Krähone. Wer falsch antwortet, wird abgeknallt und zahlt.' },
-  finale: { name: 'Finale', how: 'Eine letzte Frage für alle. Jeder setzt geheim auf sich selbst.' },
+  finale: { name: 'Finale', how: 'Bis zu drei Fragen für alle. Nach jeder: aussteigen oder weiter zocken?' },
   auktion: { name: 'Auktion', how: 'Ihr seht nur die Kategorie. Das höchste Gebot bekommt die Frage.' },
   near: { name: 'Schätzduell', how: 'Alle schätzen. Wer am nächsten dran ist, holt den Topf.' },
   blitz: { name: '60 Sekunden', how: 'Einer gegen die Uhr. Wettet, wie viele Punkte er schafft. Fehler kosten einen Punkt.' },
@@ -29,7 +34,7 @@ export const ROUND: Record<Kind, { name: string; how: string }> = {
   wer: { name: 'Wer von uns?', how: 'Alle stimmen geheim ab. Dann wettet ihr, wen es trifft.' },
 }
 /** Namen der Extras, die zwischen den Runden kommen */
-export const EXTRA: Record<Exclude<CardId, Kind>, string> = { granate: 'Dynamit', bar: 'Der Barkeeper', roulette: 'Roulette', blackjack: 'Blackjack' }
+export const EXTRA: Record<Exclude<CardId, Kind>, string> = { granate: 'Dynamit', bar: 'Der Barkeeper', roulette: 'Roulette', blackjack: 'Blackjack', kampf: 'Boxkampf', elster: 'Die diebische Elster', uhu: 'Der Wahrsager', razzia: 'Razzia', koffer: 'Schwarzmarkt', hochzeit: 'Hochzeit' }
 export const titleOf = (id: CardId) => (id in EXTRA ? EXTRA[id as keyof typeof EXTRA] : ROUND[id as Kind].name)
 export const MODS: Record<Mod, { name: string; how: string }> = {
   none: { name: '', how: '' },

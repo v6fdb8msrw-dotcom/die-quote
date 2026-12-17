@@ -6,7 +6,7 @@ import { ball, box, canvasTex, cyl, Kit, lathe, rng, std, wood } from './kit'
  * Alles ist prozedural gebaut und animiert: Flügel über zwei Gelenke, Federn mit Nachschwingen,
  * ruckartige Vogel-Kopfbewegungen, Stauchen und Strecken.
  */
-export type Mood = 'idle' | 'think' | 'cheer' | 'sad' | 'ready' | 'wave' | 'nervous' | 'hot'
+export type Mood = 'box' | 'idle' | 'think' | 'cheer' | 'sad' | 'ready' | 'wave' | 'nervous' | 'hot'
 type V = T.Vector3
 const v = (x: number, y: number, z: number) => new T.Vector3(x, y, z)
 
@@ -49,9 +49,27 @@ const BIRD: Bird[] = [
   { main: '#33323a', dark: '#17171c', belly: '#f5efe0', beak: '#b9a77a', tip: '#7d6c48', iris: '#7a4a1e', lid: '#4a4852', leg: '#8a8272', fat: 1, tall: 1 },
   { main: '#6b4022', dark: '#3c2212', belly: '#c99a62', beak: '#f6b62a', tip: '#e08f12', iris: '#e6a81c', lid: '#d9cfba', leg: '#f0b030', fat: 1.1, tall: 1 },
   { main: '#1c2440', dark: '#0e5a6b', belly: '#fffaf0', beak: '#2c2b33', tip: '#17161a', iris: '#f0b428', lid: '#3f6fa8', leg: '#33323a', fat: 0.98, tall: 1 },
+  // wieder wählbar: Strauß, Pelikan, Kiwi, Specht, Möwe, Dodo; zuletzt der Flattermann
+  { main: '#2c2730', dark: '#f6f1e6', belly: '#3d3642', beak: '#f0a07a', tip: '#d8775a', iris: '#6a3d1c', lid: '#e79a86', leg: '#e9a58f', fat: 1.2, tall: 1.02 },
+  { main: '#f2ede2', dark: '#4d5a66', belly: '#fffdf8', beak: '#f7a92c', tip: '#e2581f', iris: '#2f8fb8', lid: '#f0c9a0', leg: '#f08a2c', fat: 1.1, tall: 0.98 },
+  { main: '#8a5c34', dark: '#553418', belly: '#a87a4c', beak: '#f0dcb4', tip: '#cdb080', iris: '#2c1c10', lid: '#754c29', leg: '#c9a27a', fat: 1.14, tall: 0.86 },
+  { main: '#44566e', dark: '#1d1c22', belly: '#fffdf6', beak: '#5c6470', tip: '#2f343c', iris: '#d8342a', lid: '#1d1c22', leg: '#7a7f88', fat: 0.95, tall: 1.03 },
+  { main: '#fbfaf6', dark: '#8fa0b2', belly: '#ffffff', beak: '#f7c02c', tip: '#e0442a', iris: '#f2d24a', lid: '#ead9c0', leg: '#f3a33a', fat: 1.02, tall: 0.97 },
+  { main: '#8d9a76', dark: '#5d6a4c', belly: '#cfd4b4', beak: '#d8c69a', tip: '#3b3a34', iris: '#f0b428', lid: '#c9b79a', leg: '#e8b23a', fat: 1.3, tall: 0.95 },
+  { main: '#4a3d78', dark: '#1d1838', belly: '#6a5aa6', beak: '#f2b632', tip: '#d98f1c', iris: '#b6f03a', lid: '#1d1838', leg: '#b6e23a', fat: 1.06, tall: 1.08 },
+  // Besuch: Wachtmeister (Taube), diebische Elster, Wahrsager-Uhu, Richter Marabu
+  { main: '#8d9bb0', dark: '#55637c', belly: '#c3cddb', beak: '#4a4d57', tip: '#33353d', iris: '#e8702a', lid: '#74829a', leg: '#d8605a', fat: 1.16, tall: 1 },
+  { main: '#1d2230', dark: '#14405a', belly: '#fffdf6', beak: '#2a2b33', tip: '#17181d', iris: '#f0c030', lid: '#14161e', leg: '#2b2c34', fat: 1, tall: 1.02 },
+  { main: '#8a5a30', dark: '#4b2c14', belly: '#e6c08a', beak: '#3c3630', tip: '#22201d', iris: '#ff8a1a', lid: '#6d4422', leg: '#c9a070', fat: 1.16, tall: 1 },
+  { main: '#3d4654', dark: '#20262f', belly: '#f6f1e6', beak: '#d9b98a', tip: '#a8835a', iris: '#4a3524', lid: '#d98f7e', leg: '#8b8f96', fat: 1.04, tall: 1.06 },
+  // Schwarzmarkt-Kuckuck und Pater Storch
+  { main: '#75879c', dark: '#3f4c5e', belly: '#e9e4d6', beak: '#e0b040', tip: '#3a3630', iris: '#e8b21c', lid: '#5d6d80', leg: '#e0b040', fat: 1, tall: 1.03 },
+  { main: '#fbf8f0', dark: '#1b1b20', belly: '#ffffff', beak: '#e0402c', tip: '#b82a1c', iris: '#3a2a20', lid: '#efe6d6', leg: '#e0402c', fat: 1, tall: 1.08 },
 ]
 export const [BANK, DON, WIRT, SHERIFF, CROUPIER] = [10, 11, 12, 13, 14]
 const [GOCKEL, ARA, ENTE, EULE, PFAU, FLAMINGO, TUKAN, PINGUIN, KAKADU, GEIER] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+const [STRAUSS, PELIKAN, KIWI, SPECHT, MOEWE, DODO, FLATTER] = [15, 16, 17, 18, 19, 20, 21]
+export const [POLIZEI, ELSTER, UHU, RICHTER, KUCKUCK, STORCH] = [22, 23, 24, 25, 26, 27]
 
 /** Gefiederte Oberfläche: überlappende Schuppenfedern */
 const plumage = (base: string, dark: string, seed: number) => canvasTex(512, 512, (g, w) => {
@@ -215,14 +233,14 @@ export class Figure {
     const dark = soft({ color: c.dark, sheenColor: new T.Color(c.main) }), belly = soft({ color: c.belly, sheenColor: new T.Color('#ffffff') })
     const beakM = std({ color: c.beak, roughness: 0.32 }), tipM = std({ color: c.tip, roughness: 0.3 }), leg = std({ color: c.leg, roughness: 0.55 })
     const black = std({ color: '#141216', roughness: 0.45 }), white = std({ color: '#fffdf7', roughness: 0.16 }), red = soft({ color: '#e0281f', roughness: 0.5 }), gold = std({ color: '#e2ac3f', metalness: 1, roughness: 0.22 })
-    const fl = kind === FLAMINGO, w = c.fat
+    const owl = kind === EULE || kind === UHU, fl = kind === FLAMINGO, long = fl || kind === STRAUSS, w = c.fat
 
     // Beine baumeln vom Stuhl
     for (const s of [-1, 1]) {
       const g = new T.Group(), k = new Kit()
       k.add(ball(0.085, 20), main, [0, 0, 0], [0, 0, 0], [1, 1, 1.15]).add(cyl(0.017, 0.015, 0.3, 12), leg, [0, -0.2, 0.02]).add(ball(0.022, 12), leg, [0, -0.19, 0.02])
       for (let i = -1; i <= 1; i++) k.add(new T.CapsuleGeometry(0.0155, 0.09, 5, 10), leg, [i * 0.036, -0.352, 0.07], [Math.PI / 2, 0, -i * 0.5])
-      if (kind === ENTE || kind === PINGUIN || fl) k.add(new T.CircleGeometry(0.115, 18, Math.PI / 2 - 0.55, 1.1), std({ color: c.leg, roughness: 0.6, side: T.DoubleSide }), [0, -0.35, 0.008], [Math.PI / 2, 0, 0])
+      if (kind === ENTE || kind === PINGUIN || kind === PELIKAN || kind === MOEWE || fl) k.add(new T.CircleGeometry(0.115, 18, Math.PI / 2 - 0.55, 1.1), std({ color: c.leg, roughness: 0.6, side: T.DoubleSide }), [0, -0.35, 0.008], [Math.PI / 2, 0, 0])
       k.build(g)
       g.position.set(s * 0.13, 0.62, 0.24)
       this.legs.push(g)
@@ -230,24 +248,26 @@ export class Figure {
     }
 
     // Rumpf: ein dickes Ei
-    const b = new Kit()
-    const egg = fl
+    // Beim Wachtmeister ist der Rumpf selbst die blaue Uniform
+    const b = new Kit(), uniform = soft({ color: '#2460cc' }), cop = kind === POLIZEI
+    const egg = long
       ? lathe([[0, 0], [0.13, 0.01], [0.24, 0.07], [0.29, 0.18], [0.285, 0.29], [0.23, 0.4], [0.15, 0.47], [0.08, 0.51], [0, 0.53]], 44)
       : lathe([[0, 0], [0.15, 0.01], [0.26, 0.07], [0.31, 0.18], [0.312, 0.28], [0.28, 0.38], [0.235, 0.46], [0.2, 0.52], [0.1, 0.56], [0, 0.57]], 44)
-    b.add(egg, main, [0, 0.54, 0], [0, 0, 0], [w, 1, 0.94 * w])
-    b.add(ball(0.26, 48), belly, [0, 0.78, 0.082 * w], [0, 0, 0], [0.94 * w, 0.98, 0.92 * w])
+    b.add(egg, cop ? uniform : main, [0, 0.54, 0], [0, 0, 0], [w, 1, 0.94 * w])
+    b.add(ball(0.26, 48), cop ? uniform : belly, [0, 0.78, 0.082 * w], [0, 0, 0], [0.94 * w, 0.98, 0.92 * w])
     for (let i = 0; i < 3; i++) b.add(ball(0.0145, 14), gold, [0, 0.69 + i * 0.085, (0.318 - Math.abs(i - 1) * 0.012) * w + (i === 2 ? -0.02 : 0)], [0, 0, 0], [1, 1, 0.6])
     // Schwanzfedern
-    if (kind !== PFAU) for (let i = -2; i <= 2; i++) b.add(plume(0.05, kind === GOCKEL ? 0.42 : kind === ARA || kind === CROUPIER ? 0.46 : 0.24), [dark, main, kind === ARA ? belly : dark][Math.abs(i)], [i * 0.035, 0.68, -0.24 * w], [kind === GOCKEL ? -0.7 + Math.abs(i) * 0.1 : -1.0, 0, -i * 0.22])
+    if (kind !== PFAU && kind !== KIWI && kind !== DODO) for (let i = -2; i <= 2; i++) b.add(plume(0.05, kind === GOCKEL ? 0.42 : kind === ARA || kind === CROUPIER ? 0.46 : 0.24), [dark, main, kind === ARA ? belly : dark][Math.abs(i)], [i * 0.035, 0.68, -0.24 * w], [kind === GOCKEL ? -0.7 + Math.abs(i) * 0.1 : -1.0, 0, -i * 0.22])
     const trunk = new T.Group()
     b.build(trunk)
     this.body.add(trunk)
-    this.L = new Wing(this.body, 1, v(0.262 * w, 0.95, 0), wingM, dark, kind === ARA ? belly : wingM)
-    this.R = new Wing(this.body, -1, v(-0.262 * w, 0.95, 0), wingM, dark, kind === ARA ? belly : wingM)
+    const sleeve = cop ? uniform : wingM
+    this.L = new Wing(this.body, 1, v(0.262 * w, 0.95, 0), sleeve, dark, kind === ARA ? belly : wingM)
+    this.R = new Wing(this.body, -1, v(-0.262 * w, 0.95, 0), sleeve, dark, kind === ARA ? belly : wingM)
 
     // Kragen und Croupier-Fliege: das gemeinsame Erkennungszeichen
-    const tie = new Kit(), ty = fl ? 1.02 : 1.035, tz = fl ? 0.1 : 0.205 * w
-    tie.add(new T.TorusGeometry(fl ? 0.092 : 0.205 * w, 0.022, 12, 44), white, [0, ty, 0], [Math.PI / 2, 0, 0], [1, fl ? 1 : 0.94, 1.15])
+    const tie = new Kit(), ty = kind === STRAUSS ? 1.115 : long ? 1.02 : 1.035, tz = kind === STRAUSS ? 0.085 : long ? 0.1 : 0.205 * w
+    tie.add(new T.TorusGeometry(long ? 0.092 : 0.205 * w, 0.022, 12, 44), white, [0, ty, 0], [Math.PI / 2, 0, 0], [1, long ? 1 : 0.94, 1.15])
     const tieM = std({ color: kind === GOCKEL ? '#1c6a45' : '#c22a2a', roughness: 0.4 })
     for (const s of [-1, 1]) tie.add(new T.ConeGeometry(0.052, 0.115, 20), tieM, [s * 0.058, ty - 0.012, tz + 0.03], [0, 0, s * Math.PI / 2], [1.15, 1, 0.5])
     tie.add(ball(0.024, 16), tieM, [0, ty - 0.012, tz + 0.036])
@@ -257,22 +277,23 @@ export class Figure {
     this.body.add(tieG)
 
     // Hals und Kopf
-    this.neck.position.set(0, fl ? 0.99 : 1.02, 0)
+    this.neck.position.set(0, long ? 0.99 : 1.02, 0)
     this.body.add(this.neck)
-    const HR = fl ? 0.165 : 0.245
-    if (fl) {
+    const HR = fl ? 0.165 : long ? 0.175 : 0.245
+    const skin = kind === RICHTER ? soft({ color: '#e39a86', roughness: 0.6 }) : kind === ELSTER ? std({ color: '#15161c', roughness: 0.98 }) : kind === GEIER ? soft({ color: '#eaa690', roughness: 0.6 }) : kind === STRAUSS ? soft({ color: '#f0b09a', roughness: 0.6 }) : kind === DODO ? soft({ color: '#c3c0ae', roughness: 0.6 }) : kind === SHERIFF || kind === SPECHT ? soft({ color: '#f8f3e6' }) : kind === FLATTER ? soft({ color: '#1d1838', roughness: 0.5 }) : main
+    if (long) {
       const curve = new T.CatmullRomCurve3([v(0, -0.06, -0.01), v(0, 0.1, -0.055), v(0, 0.26, -0.05), v(0, 0.4, 0.02), v(0, 0.47, 0.05)])
-      const n = new T.Mesh(new T.TubeGeometry(curve, 40, 0.068, 20), main)
+      const n = new T.Mesh(new T.TubeGeometry(curve, 40, fl ? 0.068 : 0.056, 20), skin)
       n.castShadow = n.receiveShadow = true
       this.neck.add(n)
     }
-    this.head.position.set(0, fl ? 0.5 : 0.2, fl ? 0.05 : 0)
+    this.head.position.set(0, long ? 0.5 : 0.2, long ? 0.05 : 0)
     this.neck.add(this.head)
     const h = new Kit()
-    h.add(ball(HR, 44), kind === GEIER ? soft({ color: '#eaa690', roughness: 0.6 }) : kind === SHERIFF ? soft({ color: '#f8f3e6' }) : main, [0, 0, 0], [0, 0, 0], kind === EULE ? [1.16, 0.98, 1] : [1.02, 1.03, 1])
-    const E = fl ? 0.078 : kind === EULE ? 0.118 : 0.102
+    h.add(ball(HR, 44), skin, [0, 0, 0], [0, 0, 0], owl ? [1.16, 0.98, 1] : [1.02, 1.03, 1])
+    const E = fl ? 0.078 : kind === STRAUSS ? 0.108 : kind === KIWI ? 0.085 : owl ? 0.118 : 0.102
     const ex = E * 0.9, ey = fl ? 0.035 : 0.055, ez = HR * 0.74
-    if (kind === EULE) for (const s of [-1, 1]) {
+    if (owl) for (const s of [-1, 1]) {
       h.add(ball(0.15, 32), belly, [s * 0.112, 0.045, 0.15], [0, s * 0.28, 0], [1.04, 1.06, 0.58])
       for (let i = 0; i < 14; i++) { const a = (i / 14) * 6.283; h.add(plume(0.02, 0.06), dark, [s * 0.112 + Math.cos(a) * 0.118, 0.045 + Math.sin(a) * 0.12, 0.188 - Math.max(0, s * Math.cos(a)) * 0.05], [0, s * 0.3, a - Math.PI / 2]) }
     }
@@ -287,6 +308,8 @@ export class Figure {
     if (kind === GOCKEL) for (const s of [-1, 1]) h.add(ball(0.072, 22), red, [s * 0.185, -0.02, 0.105], [0, s * 0.9, 0], [0.9, 1.15, 0.35])
     if (kind === KAKADU) for (const s of [-1, 1]) h.add(ball(0.06, 20), soft({ color: '#ffb59a' }), [s * 0.19, -0.05, 0.12], [0, s * 0.9, 0], [1, 0.85, 0.35])
     if (kind === GEIER) for (const s of [-1, 1]) h.add(ball(0.06, 20), soft({ color: '#d98571' }), [s * 0.185, -0.06, 0.12], [0, s * 0.9, 0], [1, 1.2, 0.35])
+    if (kind === SPECHT) for (const s of [-1, 1]) h.add(ball(0.1, 24), dark, [s * 0.16, -0.07, 0.08], [0, s * 0.8, 0.3 * s], [1.15, 0.5, 0.6]).add(ball(0.05, 18), red, [s * 0.175, -0.125, 0.125], [0, s * 0.85, 0], [1.2, 0.6, 0.35])
+    if (kind === MOEWE) for (const s of [-1, 1]) h.add(ball(0.05, 18), soft({ color: '#ffb7a3' }), [s * 0.185, -0.05, 0.135], [0, s * 0.85, 0], [1, 0.7, 0.35])
     const skull = new T.Group()
     h.build(skull)
     this.head.add(skull)
@@ -322,6 +345,10 @@ export class Figure {
       { w: 0.05, h: 0.045, len: 0.15, bend: 0.03 }, { w: 0.058, h: 0.056, len: 0.215, bend: 0.14 }, { w: 0.088, h: 0.1, len: 0.43, bend: 0.1, flare: 0.1 }, { w: 0.062, h: 0.05, len: 0.18, bend: 0.03 },
       { w: 0.074, h: 0.095, len: 0.135, bend: 0.15 }, { w: 0.062, h: 0.07, len: 0.25, bend: 0.15 },
       { w: 0.085, h: 0.05, len: 0.36, bend: 0.05 }, { w: 0.07, h: 0.075, len: 0.24, bend: 0.06 }, { w: 0.045, h: 0.045, len: 0.3, bend: 0 }, { w: 0.075, h: 0.085, len: 0.24, bend: 0.13 }, { w: 0.05, h: 0.05, len: 0.21, bend: 0.035 },
+      { w: 0.085, h: 0.036, len: 0.15, bend: 0.025, blunt: true }, { w: 0.098, h: 0.045, len: 0.44, bend: 0.05, flare: 0.1 }, { w: 0.038, h: 0.038, len: 0.46, bend: 0.3 }, { w: 0.05, h: 0.052, len: 0.34, bend: 0 },
+      { w: 0.056, h: 0.06, len: 0.235, bend: 0.065 }, { w: 0.092, h: 0.115, len: 0.31, bend: 0.17, flare: 0.22 }, { w: 0.056, h: 0.055, len: 0.15, bend: 0.05 },
+      { w: 0.05, h: 0.05, len: 0.13, bend: 0.05 }, { w: 0.05, h: 0.052, len: 0.22, bend: 0.04 }, { w: 0.052, h: 0.055, len: 0.12, bend: 0.09 }, { w: 0.075, h: 0.085, len: 0.4, bend: 0.06 },
+      { w: 0.05, h: 0.048, len: 0.17, bend: 0.06 }, { w: 0.048, h: 0.055, len: 0.5, bend: 0.01 },
     ][kind]
     const up = new Kit()
     const tipFrom = fl ? 0.62 : kind === TUKAN ? 0.74 : 0.8
@@ -335,6 +362,7 @@ export class Figure {
     const lowK = new Kit()
     const ls = { ...spec, w: spec.w * 0.88, h: spec.h * 0.62, len: spec.len * (kind === ARA || kind === EULE ? 0.62 : 0.92), bend: spec.bend * (kind === ARA || kind === EULE ? 0.35 : 0.82) }
     if (kind === BANK) ls.h = 0.13 // Kehlsack
+    if (kind === PELIKAN) { ls.h = 0.24; ls.w = 0.12 }
     lowK.add(beakGeo({ ...ls, upper: false, to: tipFrom }), beakM).add(beakGeo({ ...ls, upper: false, from: tipFrom }), tipM)
     lowK.add(ball(1, 18), std({ color: '#e0566a', roughness: 0.5 }), [0, ls.h * 0.12, ls.len * 0.36], [0, 0, 0], [ls.w * 0.6, 0.012, ls.len * 0.34])
     lowK.build(this.jaw)
@@ -347,7 +375,7 @@ export class Figure {
     if (kind === GOCKEL) [[0.11, 0.062], [0.045, 0.082], [-0.035, 0.085], [-0.11, 0.066]].forEach(([z, r]) => k.add(ball(r, 22), red, [0, 0.035 + r * 0.35, z], [0, 0, 0], [0.36, 1.25, 0.82]))
     if (kind === ARA) for (let i = 0; i < 4; i++) k.add(plume(0.032, 0.2 - i * 0.018), [dark, belly, main, dark][i], [0, 0.0, 0.03 - i * 0.05], [-0.75 - i * 0.22, 0, 0])
     if (kind === ENTE) for (let i = -1; i <= 1; i++) k.add(new T.TorusGeometry(0.052, 0.0135, 10, 22, 3.6), main, [i * 0.014, 0.055, -0.012 - Math.abs(i) * 0.03], [0, Math.PI / 2 + i * 0.5, -0.4])
-    if (kind === EULE) for (const s of [-1, 1]) for (let i = 0; i < 3; i++) k.add(plume(0.04, 0.2 - i * 0.035), i % 2 ? belly : dark, [s * (0.165 + i * 0.012), -0.04, 0.03 + i * 0.022], [0.1, 0, -s * (0.42 + i * 0.16)])
+    if (owl) for (const s of [-1, 1]) for (let i = 0; i < 3; i++) k.add(plume(0.04, 0.2 - i * 0.035), i % 2 ? belly : dark, [s * (0.165 + i * 0.012), -0.04, 0.03 + i * 0.022], [0.1, 0, -s * (0.42 + i * 0.16)])
     if (kind === PFAU) for (let i = -2; i <= 2; i++) {
       const a = i * 0.27
       k.add(cyl(0.0055, 0.0065, 0.2, 8), dark, [Math.sin(a) * 0.1, Math.cos(a) * 0.1, -0.02], [0, 0, -a]).add(ball(0.029, 16), std({ color: '#3158c9', roughness: 0.3 }), [Math.sin(a) * 0.21, Math.cos(a) * 0.21, -0.02]).add(ball(0.014, 10), gold, [Math.sin(a) * 0.21, Math.cos(a) * 0.21, 0.006])
@@ -357,6 +385,10 @@ export class Figure {
     if (kind === PINGUIN) for (const s of [-1, 1]) for (let i = 0; i < 3; i++) k.add(plume(0.016, 0.17 - i * 0.025), soft({ color: '#ffc93a' }), [s * 0.085, -0.02, 0.1 - i * 0.02], [-0.35 - i * 0.2, 0, -s * (1.0 + i * 0.2)])
     if (kind === KAKADU) for (let i = 0; i < 6; i++) k.add(plume(0.034, 0.27 - Math.abs(i - 2) * 0.024), soft({ color: i % 2 ? '#f5b81f' : '#ffd23e' }), [(i % 2 ? 1 : -1) * 0.012, -0.015, 0.1 - i * 0.04], [0.2 - i * 0.3, 0, (i % 2 ? -1 : 1) * 0.08])
     if (kind === GEIER) for (let i = 0; i < 5; i++) k.add(cyl(0.0028, 0.004, 0.11 + (i % 2) * 0.03, 6), dark, [(i - 2) * 0.03, 0.06, -0.02], [-0.2 + i * 0.06, 0, -(i - 2) * 0.3])
+    if (kind === STRAUSS) for (let i = 0; i < 9; i++) k.add(cyl(0.003, 0.0045, 0.13 + (i % 3) * 0.03, 6), dark, [(i - 4) * 0.02, 0.05, -0.02 - (i % 2) * 0.03], [-0.3 + (i % 3) * 0.2, 0, -(i - 4) * 0.2])
+    if (kind === KIWI) for (let i = 0; i < 9; i++) k.add(plume(0.02, 0.13 - (i % 2) * 0.03), i % 2 ? dark : main, [(i - 4) * 0.026, -0.02, -0.02 - (i % 3) * 0.02], [-0.5, 0, -(i - 4) * 0.2])
+    if (kind === SPECHT) for (let i = 0; i < 8; i++) k.add(plume(0.05, 0.36 - Math.abs(i - 2) * 0.03), red, [0, -0.04, 0.14 - i * 0.045], [0.35 - i * 0.28, 0, (i % 2 ? 1 : -1) * 0.07])
+    if (kind === DODO) for (let i = -1; i <= 1; i++) k.add(new T.TorusGeometry(0.06, 0.017, 10, 22, 4), main, [i * 0.03, 0.06, -0.03], [0, Math.PI / 2 + i * 0.6, -0.4])
     k.build(this.crest)
     this.head.add(this.crest)
     if (kind === GOCKEL) {
@@ -452,6 +484,60 @@ export class Figure {
       // Patronengurt
       for (let i = 0; i < 13; i++) { const a = -1.2 + (i / 12) * 2.4; chest.add(cyl(0.012, 0.012, 0.055, 8), gold, [Math.sin(a) * 0.375, 0.64, Math.cos(a) * 0.36]) }
     }
+    if (kind === STRAUSS) {
+      // Lange Wimpern, weiße Puschel an Schultern und Schwanz
+      for (const s of [-1, 1]) for (let i = 0; i < 4; i++) face.add(new T.CapsuleGeometry(0.0055, 0.055, 4, 8), black, [s * (0.05 + i * 0.042), 0.155 + Math.sin(i * 0.9 + 0.5) * 0.012, 0.21 - i * 0.012], [0.6, 0, -s * (i * 0.32 - 0.1)])
+      const puff = soft({ color: '#fbf6ea' })
+      for (const s of [-1, 1]) for (let i = 0; i < 5; i++) chest.add(ball(0.075, 14), puff, [s * (0.27 + (i % 2) * 0.04), 0.86 - i * 0.055, 0.12 - i * 0.07], [i, i * 2, 0], [1, 0.85, 1])
+      for (let i = 0; i < 9; i++) chest.add(ball(0.09, 14), puff, [(i % 3 - 1) * 0.1, 0.7 + Math.floor(i / 3) * 0.08, -0.35], [i, 0, 0])
+    }
+    if (kind === PELIKAN) {
+      // Gelber Südwester, und im Kehlsack steckt ein Fisch
+      const oil = std({ color: '#f5c518', roughness: 0.4, side: T.DoubleSide }), fish = std({ color: '#5f9ec4', roughness: 0.25, metalness: 0.3 })
+      hat.add(lathe([[0, 0.15], [0.08, 0.142], [0.16, 0.1], [0.205, 0.02], [0.215, 0], [0.34, -0.055], [0.345, -0.063], [0.215, -0.01]], 44), oil, [0, 0.01, -0.03], [-0.16, 0, 0], [1, 1.05, 1.08])
+      face.add(new T.SphereGeometry(1, 18, 14), fish, [0.1, by - 0.05, bz + 0.17], [0.2, 0.3, -1.35], [0.045, 0.15, 0.028])
+      for (const q of [-1, 1]) face.add(new T.ConeGeometry(0.035, 0.085, 12), fish, [0.262, by - 0.012 + q * 0.028, bz + 0.12], [0, 0.3, -1.35 + Math.PI - q * 0.5], [1, 1, 0.3])
+    }
+    if (kind === KIWI) {
+      // Fliegerbrille und Schal, obwohl er gar nicht fliegen kann
+      const strap = std({ color: '#5a2f1a', roughness: 0.7 }), glass = std({ color: '#9fd8ee', roughness: 0.05, transparent: true, opacity: 0.35 })
+      hat.add(cyl(0.232, 0.238, 0.045, 40), strap, [0, -0.085, -0.004], [-0.16, 0, 0])
+      for (const s of [-1, 1]) hat.add(new T.TorusGeometry(0.066, 0.017, 12, 32), gold, [s * 0.078, -0.045, 0.232], [-0.35, s * 0.25, 0]).add(ball(0.062, 22), glass, [s * 0.078, -0.045, 0.23], [-0.35, s * 0.25, 0], [1, 1, 0.35])
+      for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.283; chest.add(ball(0.062, 12), red, [Math.sin(a) * 0.22, 1.03, Math.cos(a) * 0.215], [0, a, 0], [1.1, 0.8, 0.8]) }
+      chest.add(box(0.1, 0.34, 0.03, 0.014), red, [0.17, 0.87, 0.26], [-0.3, 0.45, 0.18])
+      // Zotteliges Fell
+      for (let i = 0; i < 46; i++) { const a = 0.9 + (i / 46) * 4.5 + (i % 2) * 0.08, y = 0.62 + (i % 5) * 0.075; chest.add(plume(0.022, 0.13), i % 3 ? std({ color: '#7a4f2b', roughness: 1 }) : std({ color: '#5c3a1d', roughness: 1 }), [Math.sin(a) * 0.335, y + 0.08, Math.cos(a) * 0.31], [Math.PI - 0.25 * Math.cos(a), 0, 0.25 * Math.sin(a)]) }
+    }
+    if (kind === MOEWE) {
+      // Matrosenmütze und eine geklaute Pommes
+      const cloth = std({ color: '#fffdf6', roughness: 0.9 }), navy = std({ color: '#1f3d7a', roughness: 0.7 }), fry = std({ color: '#f3c24a', roughness: 0.6 })
+      hat.add(lathe([[0, 0.09], [0.1, 0.085], [0.155, 0.05], [0.17, 0], [0.19, 0], [0.2, 0.075], [0.188, 0.078], [0.165, 0.02]], 40), cloth, [0.02, 0.01, -0.02], [-0.12, 0, -0.16])
+      hat.add(cyl(0.2, 0.196, 0.02, 40), navy, [0.02, 0.045, -0.02], [-0.12, 0, -0.16])
+      face.add(box(0.28, 0.026, 0.026, 0.004), fry, [0.02, by - 0.028, bz + 0.135], [0, 0.12, 0.06]).add(box(0.2, 0.026, 0.026, 0.004), fry, [0.05, by - 0.02, bz + 0.1], [0, -0.3, -0.16])
+      const tub = std({ color: '#d8342a', roughness: 0.6 })
+      hold.add(cyl(0.085, 0.06, 0.15, 4), tub, [0, 0.03, 0.06], [0, Math.PI / 4, 0])
+      for (let i = 0; i < 9; i++) hold.add(box(0.02, 0.15, 0.02, 0.003), fry, [(i % 3 - 1) * 0.034, 0.13 + (i % 2) * 0.025, 0.06 + (Math.floor(i / 3) - 1) * 0.034], [(i % 2 - 0.5) * 0.2, i, (i % 3 - 1) * -0.2])
+      for (const s of [-1, 1]) chest.add(new T.ConeGeometry(0.1, 0.19, 3), navy, [s * 0.1, 0.96, 0.24], [Math.PI - 0.35, s * 0.35, s * 0.2], [1, 1, 0.25])
+    }
+    if (kind === DODO) {
+      // Ringelschwanz und ein viel zu kleiner Partyhut
+      const curl = soft({ color: '#f0eedc' })
+      for (let i = -1; i <= 1; i++) chest.add(new T.TorusGeometry(0.075, 0.026, 10, 24, 4.2), curl, [i * 0.07, 0.84, -0.4], [0, Math.PI / 2 + i * 0.4, 1.2])
+      const paper = std({ color: '#e2483a', roughness: 0.6 }), dot = std({ color: '#ffe07a', roughness: 0.6 })
+      hat.add(new T.ConeGeometry(0.075, 0.2, 28), paper, [0.1, 0.07, 0.04], [0.12, 0, -0.38]).add(ball(0.026, 14), dot, [0.14, 0.17, 0.052]).add(new T.TorusGeometry(0.074, 0.01, 8, 28), dot, [0.063, -0.022, 0.028], [Math.PI / 2 + 0.12, 0.38, 0])
+    }
+    if (kind === FLATTER) {
+      // Eigener Superheld: Maske mit Federohren, giftgrüner Umhang, Blitz auf der Brust
+      const suit = std({ color: '#1d1838', roughness: 0.45, side: T.DoubleSide }), lime = std({ color: '#b6e23a', roughness: 0.5, side: T.DoubleSide })
+      for (const s of [-1, 1]) {
+        hat.add(new T.ConeGeometry(0.06, 0.27, 20), suit, [s * 0.14, 0.05, 0], [0, 0, -s * 0.2], [1, 1, 0.5])
+        face.add(new T.TorusGeometry(0.11, 0.02, 10, 34), lime, [s * 0.1, 0.055, HR * 0.74 + 0.045], [0, s * 0.18, 0], [1.02, 1.05, 1])
+      }
+      chest.add(new T.CylinderGeometry(0.24, 0.52, 0.86, 40, 1, true, Math.PI * 0.45, Math.PI * 1.1), suit, [0, 0.64, -0.01]).add(new T.CylinderGeometry(0.23, 0.505, 0.86, 40, 1, true, Math.PI * 0.45, Math.PI * 1.1), lime, [0, 0.64, -0.005])
+      const sh = new T.Shape(); [[0.03, 0.11], [-0.06, -0.01], [-0.005, -0.01], [-0.03, -0.11], [0.06, 0.02], [0.008, 0.02]].forEach(([x, y], i) => sh[i ? 'lineTo' : 'moveTo'](x, y))
+      chest.add(new T.CircleGeometry(0.1, 36), lime, [0, 0.83, 0.366], [-0.12, 0, 0], [1.15, 1, 1]).add(new T.ExtrudeGeometry(sh, { depth: 0.01, bevelEnabled: false }), suit, [0, 0.83, 0.368], [-0.12, 0, 0], [0.75, 0.75, 1])
+      chest.add(new T.TorusGeometry(0.335, 0.026, 10, 48), lime, [0, 0.68, 0.01], [Math.PI / 2, 0, 0])
+    }
     if (kind === WIRT) {
       // Tablett mit Schnapsgläsern auf der Hand
       const silver = std({ color: '#c9ccd2', metalness: 1, roughness: 0.2 }), booze = std({ color: '#e0901c', emissive: '#b05c08', emissiveIntensity: 0.7, roughness: 0.1 })
@@ -478,12 +564,145 @@ export class Figure {
       hold.add(cyl(0.009, 0.009, 0.62, 12), w, [0, 0.1, 0.06], [0.5, 0, 0]).add(box(0.17, 0.045, 0.014, 0.005), w, [0, 0.37, 0.21], [0.5, 0, 0])
       for (let i = 0; i < 4; i++) hat.add(plume(0.026, 0.17 - i * 0.02), i % 2 ? std({ color: '#2f86c0', roughness: 0.35 }) : std({ color: '#171b2c', roughness: 0.6 }), [0, 0.0, -0.03 - i * 0.035], [-0.75 - i * 0.25, 0, 0])
     }
+    if (kind === POLIZEI) {
+      // Schirmmütze mit Stern, Uniform mit Schulterklappen, dicker Schnauzer, Schlagstock
+      const navy = std({ color: '#1d4fb4', roughness: 0.7 }), shiny = std({ color: '#101218', roughness: 0.15, side: T.DoubleSide }), coat = std({ color: '#2460cc', roughness: 0.8, side: T.DoubleSide }), hair = soft({ color: '#4d3a2a' })
+      hat.add(lathe([[0, -0.01], [0.195, -0.01], [0.2, 0.05], [0.27, 0.08], [0.275, 0.105], [0.2, 0.135], [0, 0.14]], 44), navy, [0, 0, -0.01], [0.1, 0, -0.05]).add(cyl(0.201, 0.2, 0.034, 44), shiny, [0, 0.012, -0.008], [0.1, 0, -0.05])
+      hat.add(new T.RingGeometry(0.15, 0.31, 36, 3, Math.PI * 1.23, Math.PI * 0.54), shiny, [0, -0.0, 0], [-Math.PI / 2 + 0.2, 0, 0], [0.95, 0.95, 1])
+      const star = new T.Shape()
+      for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, q = i % 2 ? 0.03 : 0.055; star[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q) }
+      const badge = new T.ExtrudeGeometry(star, { depth: 0.01, bevelSize: 0.003, bevelThickness: 0.003, bevelSegments: 2 })
+      hat.add(badge, gold, [0, 0.075, 0.268], [0.12, 0, 0], 1.15)
+      for (const s of [-1, 1]) face.add(ball(0.055, 16), hair, [s * 0.055, by - 0.045, bz + 0.05], [0, 0, s * -0.35], [1.5, 0.62, 0.65])
+      chest.add(new T.CylinderGeometry(0.25, 0.378, 0.5, 44, 1, true, Math.PI * 0.07, Math.PI * 1.86), coat, [0, 0.8, 0]).add(ball(0.268, 40), coat, [0, 0.79, 0.105], [0, 0, 0], [1.08, 0.98, 1.05])
+      for (const s of [-1, 1]) { chest.add(box(0.13, 0.025, 0.09, 0.01), gold, [s * 0.255, 1.035, 0.02], [0, 0, -s * 0.5]); for (let i = 0; i < 3; i++) chest.add(ball(0.015, 12), gold, [s * 0.085, 0.68 + i * 0.1, 0.378 - Math.abs(i - 1) * 0.022]) }
+      chest.add(badge, gold, [0.2, 0.9, 0.262], [-0.2, 0.6, 0], 1.25).add(new T.TorusGeometry(0.385, 0.022, 10, 48), black, [0, 0.6, 0.005], [Math.PI / 2, 0, 0]).add(box(0.07, 0.055, 0.02, 0.006), gold, [0, 0.6, 0.39])
+      hold.add(cyl(0.021, 0.017, 0.5, 16), black, [0, 0.1, 0.05], [0.9, 0, 0]).add(cyl(0.012, 0.012, 0.1, 10), black, [0, 0.0, 0.1], [0, 0, Math.PI / 2])
+    }
+    if (kind === ELSTER) {
+      // Sturmmaske mit Augenlöchern, Ringelhemd, Beutesack über der Schulter
+      const knit = std({ color: '#15161c', roughness: 1 }), rim = std({ color: '#f3ead6', roughness: 0.9 }), dark = std({ color: '#1b1d26', roughness: 0.95 }), cream = std({ color: '#f4ecd9', roughness: 0.95 }), sack = std({ color: '#b08d57', roughness: 1 }), rope = std({ color: '#6d5128', roughness: 1 })
+      for (const s of [-1, 1]) face.add(new T.TorusGeometry(0.112, 0.016, 10, 36), rim, [s * 0.096, 0.055, HR * 0.74 + 0.035], [0, s * 0.18, 0])
+      face.add(new T.TorusGeometry(0.072, 0.014, 10, 30), rim, [0, by, bz + 0.012], [0, 0, 0], [1.1, 0.9, 1])
+      for (let i = 0; i < 4; i++) face.add(new T.TorusGeometry(HR * (0.97 - i * 0.035), 0.01, 8, 40), knit, [0, -0.11 - i * 0.03, 0], [Math.PI / 2, 0, 0])
+      // Eine einzelne weiße Feder guckt oben heraus
+      hat.add(ball(0.04, 16), knit, [0, 0.035, 0]).add(plume(0.026, 0.15), cream, [0.01, 0.04, -0.01], [-0.4, 0, -0.35])
+      for (let i = 0; i < 6; i++) { const y = 0.6 + i * 0.075, rr = [0.352, 0.35, 0.337, 0.315, 0.28, 0.247][i]; chest.add(cyl(rr - 0.012, rr, 0.076, 44), i % 2 ? cream : dark, [0, y, 0.006], [0, 0, 0], [1, 1, 1.03]) }
+      chest.add(new T.SphereGeometry(0.27, 30, 22), sack, [-0.26, 0.86, -0.4], [0.2, 0, 0.35], [0.95, 1.1, 0.9]).add(new T.ConeGeometry(0.1, 0.2, 20), sack, [-0.13, 1.15, -0.3], [0.3, 0, -2.7]).add(new T.TorusGeometry(0.06, 0.018, 10, 24), rope, [-0.155, 1.1, -0.32], [1.2, 0.3, 0])
+      chest.add(cyl(0.11, 0.11, 0.012, 30), gold, [-0.32, 0.9, -0.64], [Math.PI / 2 - 0.1, 0, 0.1]).add(cyl(0.011, 0.011, 0.42, 8), rope, [-0.16, 1.04, -0.02], [0.95, 0, -0.25])
+      for (let i = 0; i < 5; i++) chest.add(cyl(0.045, 0.045, 0.014, 20), i % 2 ? gold : red, [-0.1 + i * 0.012, 1.2 + (i % 2) * 0.03, -0.28 - i * 0.02], [i, 0.4, i * 0.7])
+      hold.add(cyl(0.013, 0.013, 0.16, 12), black, [0, 0.02, 0.06], [0.4, 0, 0]).add(cyl(0.03, 0.022, 0.06, 18), black, [0, 0.12, 0.1], [0.4, 0, 0]).add(cyl(0.026, 0.026, 0.008, 18), std({ color: '#fff3c0', emissive: '#ffe08a', emissiveIntensity: 2.5 }), [0, 0.15, 0.113], [0.4, 0, 0])
+    }
+    if (kind === UHU) {
+      // Turban mit Edelstein und Feder, Sternenmantel, Glaskugel
+      const silk = std({ color: '#6b2f9c', roughness: 0.5 }), silk2 = std({ color: '#8a48c4', roughness: 0.5 }), robe = std({ color: '#2e1a5c', roughness: 0.7, side: T.DoubleSide }), gem = std({ color: '#1fd6a0', emissive: '#0f9c70', emissiveIntensity: 0.9, roughness: 0.08 })
+      for (let i = 0; i < 6; i++) hat.add(new T.TorusGeometry(0.172 - i * 0.022, 0.05, 12, 44), i % 2 ? silk : silk2, [0, 0.015 + i * 0.04, -0.015], [Math.PI / 2 + (i % 2 ? 0.16 : -0.12), (i % 3 - 1) * 0.12, 0])
+      hat.add(ball(0.07, 20), silk, [0, 0.25, -0.015]).add(new T.OctahedronGeometry(0.045, 1), gem, [0, 0.07, 0.215], [0, 0, 0], [0.85, 1.2, 0.5]).add(new T.TorusGeometry(0.047, 0.009, 10, 28), gold, [0, 0.07, 0.212], [0, 0, 0], [0.9, 1.2, 1])
+      hat.add(plume(0.035, 0.28), std({ color: '#f7d774', roughness: 0.8 }), [0, 0.1, 0.19], [-0.25, 0, -0.12])
+      for (const s of [-1, 1]) face.add(new T.TorusGeometry(0.026, 0.006, 8, 24), gold, [s * 0.278, -0.1, 0.03], [0, Math.PI / 2, 0])
+      chest.add(new T.CylinderGeometry(0.245, 0.46, 0.74, 44, 1, true, Math.PI * 0.17, Math.PI * 1.66), robe, [0, 0.69, 0]).add(new T.TorusGeometry(0.235, 0.03, 10, 40), gold, [0, 1.05, 0], [Math.PI / 2, 0, 0])
+      const st = new T.Shape()
+      for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 + Math.PI / 2, q = i % 2 ? 0.014 : 0.034; st[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q) }
+      const sg = new T.ExtrudeGeometry(st, { depth: 0.004, bevelEnabled: false })
+      for (let i = 0; i < 18; i++) { const a = 0.75 + (i / 17) * 4.8, y = 0.42 + ((i * 5) % 7) * 0.085, q = 0.46 - ((y - 0.32) / 0.74) * 0.215; chest.add(sg, gold, [Math.sin(a) * q, y, Math.cos(a) * q], [0, a, 0], 1 + (i % 3) * 0.3) }
+      hold.add(ball(0.125, 36), std({ color: '#b98cff', emissive: '#7a3cff', emissiveIntensity: 0.9, roughness: 0.05, transparent: true, opacity: 0.72 }), [-0.02, 0.06, 0.16]).add(ball(0.06, 20), std({ color: '#ffffff', emissive: '#e0c8ff', emissiveIntensity: 2 }), [-0.02, 0.06, 0.16]).add(new T.TorusGeometry(0.075, 0.018, 10, 30), gold, [-0.02, 0.05, 0.055])
+    }
+    if (kind === RICHTER) {
+      // Lockenperücke, schwarze Robe mit Beffchen, halbe Brille, riesiger Hammer
+      const wig = soft({ color: '#f7f3ea', roughness: 0.95 }), robe = std({ color: '#17161c', roughness: 0.9, side: T.DoubleSide }), trim = std({ color: '#8d1c28', roughness: 0.7, side: T.DoubleSide }), lace = std({ color: '#fffdf8', roughness: 0.9 }), w = woodM()
+      hat.add(ball(0.255, 36), wig, [0, -0.115, -0.035], [0, 0, 0], [1.1, 0.83, 1.02])
+      for (let j = 0; j < 4; j++) for (let i = 0; i < 9; i++) { const a = Math.PI * 0.42 + (i / 8) * Math.PI * 1.16; hat.add(new T.TorusGeometry(0.036, 0.021, 8, 18), wig, [Math.sin(a) * 0.275, -0.07 - j * 0.085, Math.cos(a) * 0.25 - 0.03], [0, a, 0]) }
+      for (const s of [-1, 1]) for (let j = 0; j < 6; j++) face.add(cyl(0.05, 0.05, 0.095, 18), wig, [s * 0.27, 0.05 - j * 0.085, 0.045 + j * 0.016], [0, 0, Math.PI / 2 + s * 0.12]).add(new T.TorusGeometry(0.03, 0.009, 8, 20), lace, [s * 0.318, 0.05 - j * 0.085, 0.045 + j * 0.016], [0, Math.PI / 2, 0])
+      for (let i = 0; i < 5; i++) hat.add(cyl(0.04, 0.04, 0.085, 16), wig, [(i - 2) * 0.082, 0.04 - Math.abs(i - 2) * 0.022, 0.135], [0, 0, Math.PI / 2 - (i - 2) * 0.2])
+      for (const s of [-1, 1]) face.add(new T.TorusGeometry(0.072, 0.0075, 8, 30, Math.PI), gold, [s * 0.078, by + 0.04, bz + 0.085], [0, 0, Math.PI])
+      face.add(cyl(0.0055, 0.0055, 0.3, 8), gold, [0, by + 0.04, bz + 0.085], [0, 0, Math.PI / 2])
+      chest.add(new T.CylinderGeometry(0.25, 0.48, 0.8, 44, 1, true, Math.PI * 0.06, Math.PI * 1.88), robe, [0, 0.67, 0])
+      for (const s of [-1, 1]) chest.add(box(0.06, 0.6, 0.025, 0.01), trim, [s * 0.1, 0.76, 0.335], [-0.28, s * 0.22, s * 0.06]).add(box(0.085, 0.22, 0.016, 0.006), lace, [s * 0.047, 0.925, 0.315], [-0.28, 0, s * 0.13])
+      hold.add(cyl(0.02, 0.026, 0.42, 16), w, [0, 0.16, 0.04]).add(cyl(0.1, 0.1, 0.27, 30), w, [0, 0.4, 0.04], [Math.PI / 2, 0, 0])
+      for (const z of [-0.1, 0.18]) hold.add(cyl(0.107, 0.107, 0.026, 30), gold, [0, 0.4, z], [Math.PI / 2, 0, 0])
+    }
+    if (kind === KUCKUCK) {
+      // Schlapphut, offener Trenchcoat voller geklauter Uhren, hochgestellter Kragen
+      const tan = std({ color: '#a98a56', roughness: 0.9, side: T.DoubleSide }), lining = std({ color: '#6d1f2c', roughness: 0.6, side: T.DoubleSide }), hatM = std({ color: '#3b3128', roughness: 0.95 }), dial = std({ color: '#fffaf0', roughness: 0.3 }), strap = std({ color: '#2a1a10', roughness: 0.6 })
+      hat.add(lathe([[0, 0.0], [0.2, 0.0], [0.3, -0.03], [0.305, -0.018], [0.2, 0.018], [0.152, 0.03], [0.144, 0.13], [0.115, 0.17], [0.05, 0.15], [0, 0.14]], 44), hatM, [0, 0.0, 0.01], [0.2, 0, 0.1], [1, 1, 1.08]).add(cyl(0.152, 0.156, 0.04, 40), std({ color: '#c99a3f', roughness: 0.6 }), [0.002, 0.052, 0.02], [0.2, 0, 0.1], [1, 1, 1.08])
+      chest.add(new T.CylinderGeometry(0.26, 0.45, 0.74, 44, 1, true, Math.PI * 0.2, Math.PI * 1.6), tan, [0, 0.7, 0])
+      for (const s of [-1, 1]) {
+        // Kragen und aufgeklappte Mantelseite mit Uhren
+        chest.add(box(0.15, 0.17, 0.022, 0.01), tan, [s * 0.17, 1.05, 0.14], [-0.15, s * 0.85, s * 0.3])
+        chest.add(box(0.25, 0.62, 0.016, 0.006), lining, [s * 0.37, 0.69, 0.33], [-0.12, s * -0.5, s * 0.12]).add(box(0.26, 0.63, 0.012, 0.005), tan, [s * 0.378, 0.69, 0.315], [-0.12, s * -0.5, s * 0.12])
+        for (let i = 0; i < 6; i++) {
+          const x = s * (0.32 + (i % 2) * 0.1), y = 0.86 - Math.floor(i / 2) * 0.16, z = 0.345 + (i % 2) * 0.05 - (0.69 - y) * 0.12
+          chest.add(box(0.026, 0.12, 0.008, 0.003), strap, [x, y, z], [-0.12, s * -0.5, s * 0.12]).add(cyl(0.034, 0.034, 0.016, 24), gold, [x, y, z + 0.006], [Math.PI / 2 - 0.12, 0, s * 0.5]).add(cyl(0.026, 0.026, 0.02, 24), dial, [x, y, z + 0.008], [Math.PI / 2 - 0.12, 0, s * 0.5])
+        }
+      }
+      const bag = std({ color: '#1f2024', roughness: 0.35 })
+      hold.add(box(0.4, 0.27, 0.12, 0.02), bag, [0, -0.19, 0.03]).add(new T.TorusGeometry(0.05, 0.012, 8, 18, Math.PI), black, [0, -0.055, 0.03])
+      for (const x of [-0.12, 0.12]) hold.add(box(0.04, 0.05, 0.13, 0.008), gold, [x, -0.1, 0.03])
+    }
+    if (kind === STORCH) {
+      // Schwarzer Talar, weißer Kragen, goldene Stola, kleiner runder Hut, Trauungsbuch
+      const robe = std({ color: '#1a1a20', roughness: 0.9, side: T.DoubleSide }), silk = std({ color: '#f6efdc', roughness: 0.6 }), rose = soft({ color: '#f07f9c' }), leaf = std({ color: '#4c8a3c', roughness: 0.8 })
+      hat.add(lathe([[0, 0.0], [0.15, 0.0], [0.16, 0.012], [0.155, 0.075], [0.14, 0.088], [0, 0.092]], 44), robe, [0, 0.015, -0.02], [-0.06, 0, 0]).add(ball(0.022, 14), gold, [0, 0.115, -0.026])
+      chest.add(new T.CylinderGeometry(0.245, 0.47, 0.78, 44, 1, true, Math.PI * 0.03, Math.PI * 1.94), robe, [0, 0.68, 0]).add(ball(0.262, 40), robe, [0, 0.78, 0.09], [0, 0, 0], [0.98, 1, 0.98])
+      chest.add(new T.TorusGeometry(0.212, 0.036, 12, 44), silk, [0, 1.05, 0], [Math.PI / 2, 0, 0], [1, 0.94, 1.2]).add(box(0.1, 0.06, 0.02, 0.006), silk, [0, 1.0, 0.232], [-0.3, 0, 0])
+      for (const s of [-1, 1]) {
+        chest.add(box(0.07, 0.56, 0.018, 0.006), silk, [s * 0.13, 0.75, 0.345], [-0.16, s * 0.22, s * 0.05])
+        for (const y of [0.52, 0.56]) chest.add(box(0.074, 0.012, 0.022, 0.004), gold, [s * 0.142, y, 0.375], [-0.16, s * 0.22, s * 0.05])
+        chest.add(ball(0.03, 14), rose, [s * 0.12, 0.9, 0.335]).add(ball(0.016, 10), leaf, [s * 0.15, 0.885, 0.335])
+      }
+      hold.add(box(0.24, 0.035, 0.18, 0.01), std({ color: '#7d1f2c', roughness: 0.5 }), [-0.04, 0.05, 0.12], [0.35, 0, 0]).add(box(0.225, 0.02, 0.17, 0.004), silk, [-0.04, 0.073, 0.127], [0.35, 0, 0]).add(box(0.012, 0.004, 0.172, 0.001), gold, [-0.04, 0.085, 0.13], [0.35, 0, 0])
+    }
     hat.build(this.crest)
     const f = new T.Group(), c = new T.Group()
     face.build(f); chest.build(c); hold.build(this.prop)
     this.head.add(f); this.body.add(c)
-    if (kind === BANK || kind === WIRT || kind === CROUPIER) this.L.hand.add(this.prop)
+    if (kind === BANK || kind === WIRT || kind === CROUPIER || kind === MOEWE || kind === POLIZEI || kind === UHU || kind === ELSTER || kind === KUCKUCK || kind === STORCH) this.L.hand.add(this.prop)
+    if (kind === RICHTER) this.R.hand.add(this.prop)
   }
+  // ---------- Hochzeit ----------
+  private finery: { g: T.Group; kind: 'veil' | 'hat' } | null = null
+  /** Zylinder oder Schleier mit Blumenkranz, solange die Ehe hält */
+  wed(kind: 'veil' | 'hat' | null) {
+    if ((this.finery?.kind ?? null) === kind) return false
+    this.finery?.g.removeFromParent()
+    this.finery = null
+    this.crest.visible = !kind
+    if (!kind) return true
+    const g = new T.Group(), k = new Kit(), size = this.crest.position.y / 0.86 / 0.245
+    if (kind === 'hat') {
+      const silk = std({ color: '#17171c', roughness: 0.3 })
+      k.add(lathe([[0, 0], [0.23, 0], [0.25, 0.018], [0.235, 0.028], [0.15, 0.022], [0.14, 0.2], [0.158, 0.31], [0.15, 0.318], [0, 0.318]], 48), silk, [0, 0.0, -0.015], [0.04, 0, -0.14]).add(cyl(0.15, 0.152, 0.055, 40), std({ color: '#f4efe4', roughness: 0.5 }), [0.006, 0.055, -0.015], [0.04, 0, -0.14])
+    } else {
+      const tulle = new T.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.62, roughness: 0.9, side: T.DoubleSide, depthWrite: false }), petals = [soft({ color: '#ffffff' }), soft({ color: '#f59ab4' }), soft({ color: '#fff1c2' })], leaf = std({ color: '#5c9a48', roughness: 0.8 })
+      for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2, x = Math.sin(a) * 0.18, z = Math.cos(a) * 0.18 - 0.01; k.add(ball(0.04, 12), petals[i % 3], [x, 0.015 + Math.cos(a) * -0.01, z]).add(ball(0.014, 8), std({ color: '#e2ac3f' }), [x * 1.16, 0.03, z * 1.16]).add(ball(0.024, 8), leaf, [x * 0.98, -0.012, z * 0.98], [0, a, 0], [1.7, 0.5, 1]) }
+      k.add(new T.CylinderGeometry(0.15, 0.36, 0.62, 40, 6, true, Math.PI * 0.56, Math.PI * 0.88), tulle, [0, -0.28, -0.03]).add(new T.SphereGeometry(0.175, 30, 12, 0, Math.PI * 2, 0, Math.PI / 2), tulle, [0, 0.01, -0.02], [0, 0, 0], [1, 0.6, 1])
+    }
+    k.build(g)
+    g.position.copy(this.crest.position)
+    g.scale.setScalar(size)
+    this.head.add(g)
+    this.finery = { g, kind }
+    return true
+  }
+  /** Koffer aus der Hand geben */
+  empty(on: boolean) { this.prop.visible = !on }
+
+  // ---------- Boxen ----------
+  private jabT = 9
+  private jabS = 1
+  /** Dicke rote Boxhandschuhe */
+  gloves() {
+    this.prop.visible = false
+    const leather = std({ color: '#d22b24', roughness: 0.28 }), cuff = std({ color: '#fff6e6', roughness: 0.6 })
+    for (const [w, s] of [[this.L, 1], [this.R, -1]] as const) {
+      const g = new T.Group()
+      new Kit().add(ball(0.125, 26), leather, [0, 0.09, 0], [0, 0, 0], [0.95, 1.12, 0.9]).add(ball(0.055, 16), leather, [s * -0.1, 0.06, 0.03]).add(cyl(0.085, 0.08, 0.075, 24), cuff, [0, -0.035, 0]).build(g)
+      w.hand.add(g)
+    }
+  }
+  /** Ein Schlag, abwechselnd links und rechts */
+  jab() { this.jabT = 0; this.jabS *= -1 }
+  ouch() { this.squash.kick(-2.4); this.hop.kick(0.8); this.shed = 2 }
   /** Was die Figur trägt (Koffer) */
   private prop = new T.Group()
   walking = false
@@ -614,12 +833,22 @@ export class Figure {
         l.set(0.11, 0.97 + Math.sin(p * 15) * 0.05, 0.5); r.set(-0.11, 0.97 - Math.sin(p * 15) * 0.05, 0.5); raiseL = raiseR = 0.35
         speed = 26; spread = 0.4; shiver = 1; lidUp = -0.1; lidLow = 0; jaw = 0.45 + Math.abs(Math.sin(p * 19)) * 0.45; saccade = 3; angry = -0.5; big = 1.04; kick = Math.sin(p * 21) * 0.7; bob = Math.abs(Math.sin(p * 10)) * 0.04; fan = 0.8
         break
+      case 'box': {
+        this.jabT += dt
+        const k = this.jabT < 0.07 ? 1 : Math.max(0, 1 - (this.jabT - 0.07) / 0.12)
+        l.set(0.15, 1.1 + Math.sin(p * 8) * 0.02, 0.4); r.set(-0.15, 1.1 - Math.sin(p * 8) * 0.02, 0.4)
+        ;(this.jabS > 0 ? l : r).set(0.03 * this.jabS, 1.14, 0.4 + k * 0.4)
+        raiseL = raiseR = 0.6; speed = 40; lean = 0.12 + k * 0.12; angry = 0.8; lidUp = 0.5; lidLow = 0.3; saccade = 0; kick = Math.sin(p * 12) * 0.35; bob = Math.abs(Math.sin(p * 8)) * 0.06; jaw = k * 0.25
+        break
+      }
       case 'ready': r.set(-0.02, 1.0 + Math.sin(p * 7) * 0.014, 0.5); raiseR = 0.2; lean = 0.2; angry = 0.65; lidUp = 0.62; lidLow = 0.34; saccade = 0; kick = Math.sin(p * 9) * 0.12; break
       case 'wave':
         r.set(-0.46 + Math.sin(s * 13) * 0.13, 1.34, 0.18); raiseR = 1; spread = 0.4; jaw = 0.25 + Math.abs(Math.sin(s * 9)) * 0.3; speed = 14; lidLow = 0.35; bob = Math.abs(Math.sin(s * 6)) * 0.05; fan = 0.7
         if (s > 2.3) this.mood = 'idle'
         break
     }
+    // Der Richter hält seinen Hammer hoch, bis er zuschlägt
+    if (this.kind === RICHTER) { r.set(-0.44, 1.12 + Math.sin(p * 1.8) * 0.01, 0.3); raiseR = 1; const down = this.act && this.act.t > 0.09 && this.act.t < 0.6 ? 1 : 0; this.prop.rotation.x += (down * 0.8 - this.prop.rotation.x) * (1 - Math.exp(-dt * 28)); angry = 0.35; lidUp = 0.45 }
     if (this.act) {
       this.act.t += dt
       const a = this.act.t
@@ -629,9 +858,10 @@ export class Figure {
         if (a > 0.65) this.act = null
       } else {
         if (a < 0.09) r.set(-0.02, 1.3, 0.36)
+        else if (this.kind === RICHTER) r.set(-0.06, 0.92, 0.26)
         else r.set(-0.02, 0.83, 0.54)
         if (a > 0.09 && a - dt <= 0.09) this.squash.kick(-3)
-        lean = 0.32; jaw = 0.8; speed = 32; lidUp = 0
+        lean = this.kind === RICHTER ? 0.1 : 0.32; jaw = 0.8; speed = 32; lidUp = 0
         if (a > 0.8) this.act = null
       }
     }
@@ -692,7 +922,7 @@ export class Figure {
         this.hammer.rotation.x += (this.cocked * -0.85 - this.hammer.rotation.x) * e(this.cocked ? 14 : 60)
         this.drum.rotation.z += (this.turnTo - this.drum.rotation.z) * e(11)
       } else {
-      this.gun.scale.setScalar(this.gun.scale.x + ((this.kind >= BANK ? 0.78 : 1) - this.gun.scale.x) * e(12))
+      this.gun.scale.setScalar(this.gun.scale.x + ((this.kind >= BANK && this.kind <= CROUPIER ? 0.78 : 1) - this.gun.scale.x) * e(12))
       this.gun.position.set(-0.1, 0.96 + k * 0.1, 0.3 - k * 0.16)
       this.gun.rotation.x = -k * 0.7
       }
@@ -713,7 +943,7 @@ export class Figure {
     // Eulen können das: voller Kreis beim Jubeln
     if (this.kind === EULE && m === 'cheer') this.spin += dt * 9
     else if (this.spin) { const full = Math.ceil(this.spin / 6.2832) * 6.2832; this.spin += (full - this.spin) * e(9); if (full - this.spin < 0.01) this.spin = 0 }
-    const long = this.kind === FLAMINGO
+    const long = this.kind === FLAMINGO || this.kind === STRAUSS
     this.neck.rotation.set(long ? this.pitch * 0.35 + lean * 0.4 + (m === 'sad' ? 0.35 : 0) : 0, long ? this.yaw * 0.5 : 0, long ? this.tilt * 0.6 + Math.sin(p * 1.1) * 0.05 + (m === 'cheer' ? Math.sin(s * 11) * 0.3 : 0) : 0)
     this.head.rotation.set(this.pitch * (long ? 0.75 : 1) - lean * 0.6, this.yaw * (long ? 0.5 : 1) + this.spin, this.tilt * (long ? 0.5 : 1), 'YXZ')
 

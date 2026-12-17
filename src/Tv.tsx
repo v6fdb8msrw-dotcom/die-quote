@@ -2,13 +2,13 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Heart, Maximize, Pause, Play, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import QRCode from 'qrcode'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { bombOf, cardDue, cardOf, HALF, halfOrder, here, NADE, donAt, LOAN, PROTECTION, SHERIFF, VISITS, LIST_PAY, LIST_RANGES, missOpen, answering, bettors, bluffOrder, closest, debt, dummTurn, elected, isSingle, minutes, nearPot, num, off, pollCount, PRIZE, questionVisible, RANGES, ranking, revealOrder, SPECIALS, teamOf, type Player, type State } from './engine'
+import { bombOf, cardDue, cardOf, HALF, halfOrder, here, donAt, up, BAD, BOUNTY, climbing, BOX, suspects, extraOf, fans, hidden, omenText, tipPay, GOOD, LENGTHS, STEPS, turnOf, worth, SHERIFF, VISITS, LIST_PAY, LIST_RANGES, missOpen, answering, bettors, bluffOrder, closest, debt, dummTurn, elected, isSingle, minutes, nearPot, num, off, pollCount, PRIZE, questionVisible, RANGES, ranking, revealOrder, SPECIALS, teamOf, type Player, type State } from './engine'
 import { colorOf, handValue, isBlackjack } from './casino'
 import { LIST_MISSES, LIST_NEED, LISTS } from './lists'
 import { code, getSnap, host, now, subscribe } from './host'
 import { joinBase, LOCAL } from './net'
 import { Avatar, BIRDS, Chip, COLORS, Count, fmt, LETTERS, Logo, LOOKS, MODS, Pop, q1, ROUND, signed, titleOf, Wipe, WIPE_MID } from './parts'
-import { RULES } from './regeln'
+import { fill, RULES } from './regeln'
 import { ROLL } from './pub/casino'
 import { Stage } from './pub/stage'
 import { quick, CATS, options, QUESTIONS, solution, type Question } from './questions'
@@ -22,12 +22,23 @@ const rand = (seed: number) => {
 /** Namensschild, wird von der 3D-Bühne an die Figur geheftet. */
 function Plate({ s, p, stage }: { s: State; p: Player; stage: Stage | null }) {
   const r = s.r
+  const [beaten, setBeaten] = useState(false)
+  useEffect(() => {
+    setBeaten(false)
+    const wait = { ko: 0, ertappt: 1400, orakel: 900, kaefig: 2600, auf: 1600, scheidung: 600 }[s.phase as 'ko']
+    if (wait === undefined) return
+    const t = setTimeout(() => setBeaten(true), wait)
+    return () => clearTimeout(t)
+  }, [s.seq])
   const pays = s.phase === 'payout' && r ? r.pays.filter((x) => x.pid === p.id) : []
-  const sum = s.phase === 'kasse' ? s.casino!.out[p.id] ?? 0 : pays.reduce((a, b) => a + b.delta, 0)
+  const late = s.kampf ? s.kampf.out[p.id] ?? 0 : s.elster ? (s.elster.out[p.id] ?? 0) - (s.elster.at === p.id ? s.elster.amt : 0) : s.uhu?.open ? s.uhu.out[p.id] ?? 0 : s.razzia?.loser === p.id ? -s.razzia.amt : s.koffer?.take && s.koffer.at === p.id ? (s.koffer.money ? s.koffer.win : -s.koffer.lose) : s.ehe?.open && s.ehe.who.includes(p.id) ? (s.ehe.who[0] === p.id ? -s.ehe.amt : s.ehe.amt) : 0
+  const sum = beaten ? late : s.phase === 'kasse' ? s.casino!.out[p.id] ?? 0 : pays.reduce((a, b) => a + b.delta, 0)
   let mark = ''
   if (r) {
     if ((s.phase === 'answer' && answering(s).length > 1 && r.typed[p.id] !== undefined) || (s.phase === 'lie' && r.lies[p.id] !== undefined) || (s.phase === 'poll' && r.polls[p.id])) mark = 'fertig'
     if (s.phase === 'bid' && r.bids[p.id] !== undefined) mark = 'hat geboten'
+    if (s.phase === 'weiter') mark = r.fallen!.includes(p.id) ? 'gestürzt' : r.out![p.id] !== undefined ? 'ausgestiegen' : r.go![p.id] !== undefined ? 'entschieden' : ''
+    if (s.phase === 'bet' && s.jail?.pid === p.id) mark = 'im Käfig'
     if (s.phase === 'bet' && r.bets[p.id]) mark = r.bets[p.id].pass ? 'setzt aus' : 'hat gesetzt'
   }
   const c = s.casino
@@ -35,15 +46,22 @@ function Plate({ s, p, stage }: { s: State; p: Player; stage: Stage | null }) {
     const h = c.hands[p.id], v = h ? handValue(h) : 0
     mark = s.phase === 'roulette' || s.phase === 'einsatz' ? (c.ready.includes(p.id) ? 'hat gesetzt' : '') : h ? (isBlackjack(h) ? 'Blackjack' : v > 21 ? `${v}, zu viel` : String(v)) : ''
   }
+  if (s.kampf && s.phase !== 'karte') { const b = s.kampf.bets[p.id]; mark = !b ? '' : s.phase === 'kampf' ? 'hat gesetzt' : `für ${name(s, s.kampf.who[b.on])}` }
+  if (s.phase === 'raten') mark = s.elster!.picks[p.id] ? 'hat getippt' : ''
+  if (s.phase === 'ertappt') mark = beaten && s.elster!.picks[p.id] ? `tippt auf ${name(s, s.elster!.picks[p.id])}` : ''
+  if (s.phase === 'uhu') mark = s.uhu!.picks[p.id] !== undefined ? 'hat getippt' : ''
+  if (s.phase === 'orakel') mark = s.uhu!.picks[p.id] === undefined ? '' : `Vision ${LETTERS[s.uhu!.picks[p.id]]}`
+  if (s.phase === 'verhoer') mark = s.razzia!.picks[p.id] ? 'hat ausgesagt' : ''
+  if (s.phase === 'kaefig') mark = !beaten ? '' : suspects(s).includes(p.id) ? 'falsch' : 'richtig'
   const team = r?.kind === 'team' ? teamOf(r, p.id) : null
   return (
     <div className={`plate ${p.online ? '' : 'off'} ${team ? 'team' + team : ''}`} ref={(el) => { if (el) stage?.plates.set(p.id, el); else stage?.plates.delete(p.id) }}>
       {p.photo && <Avatar p={p} />}
       <span className="who"><b>{p.name}</b>
-        {r?.kind === 'dumm' ? <span className="lives">{Array.from({ length: r.lives ?? s.settings.lives }, (_, i) => <Heart key={i} className={i < p.lives ? '' : 'gone'} />)}</span>
+        {r?.kind === 'dumm' && !extraOf(s) ? <span className="lives">{Array.from({ length: r.lives ?? 2 }, (_, i) => <Heart key={i} className={i < p.lives ? '' : 'gone'} />)}</span>
           : s.phase === 'lobby' ? <span className="sub">{LOOKS[p.color]}</span>
-            : <span className="chips"><Chip color={COLORS[p.color]} /><Count n={p.chips} /></span>}
-        {p.loans.length > 0 && <span className="debt">{p.loans.length === 1 ? 'Schuldschein' : p.loans.length + ' Schuldscheine'}</span>}
+            : <span className={'chips' + (p.chips < 0 ? ' red' : '')}><Chip color={COLORS[p.color]} />{hidden(s) ? '???' : <Count n={p.chips} />}</span>}
+        {p.loans.length > 0 && s.phase !== 'final' && <span className="debt">Kredit {fmt(-debt(p))}</span>}
       </span>
       {s.phase === 'lobby' && <button className="kick" onClick={() => host.kick(p.id)} aria-label={`${p.name} vom Tisch nehmen`}><X /></button>}
       <AnimatePresence>
@@ -65,14 +83,14 @@ function Timer({ s }: { s: State }) {
       const f = s.total ? Math.max(0, left / s.total) : 0
       if (bar.current) { bar.current.style.transform = `scaleX(${f})`; bar.current.className = f < 0.2 ? 'hot' : '' }
       const sec = Math.ceil(left / 1000)
-      if (sec !== beep && sec > 0 && sec <= 5 && ['bet', 'answer', 'say', 'buzz', 'stake', 'lie', 'bid', 'poll', 'blitz', 'liste', 'wahl', 'tresen', 'roulette', 'einsatz', 'karten'].includes(s.phase) && s.pausedLeft === null) sfx.tick()
+      if (sec !== beep && sec > 0 && sec <= 5 && ['bet', 'answer', 'say', 'buzz', 'stake', 'lie', 'bid', 'poll', 'blitz', 'liste', 'wahl', 'weiter', 'kampf', 'raten', 'uhu', 'verhoer', 'koffer', 'tresen', 'roulette', 'einsatz', 'karten'].includes(s.phase) && s.pausedLeft === null) sfx.tick()
       beep = sec
       raf = requestAnimationFrame(loop)
     }
     loop()
     return () => cancelAnimationFrame(raf)
   }, [s.seq, s.until, s.pausedLeft, s.total, s.phase])
-  return ['stake', 'bet', 'answer', 'buzz', 'say', 'judge', 'vote', 'double', 'lie', 'bid', 'poll', 'blitz', 'liste', 'aim', 'heiss', 'karte', 'wahl', 'tresen', 'roulette', 'einsatz', 'karten'].includes(s.phase) ? <div className="timer" aria-hidden><div ref={bar} /></div> : null
+  return ['stake', 'bet', 'answer', 'buzz', 'say', 'vote', 'weiter', 'kampf', 'raten', 'uhu', 'verhoer', 'koffer', 'double', 'lie', 'bid', 'poll', 'blitz', 'liste', 'aim', 'heiss', 'karte', 'wahl', 'tresen', 'roulette', 'einsatz', 'karten'].includes(s.phase) ? <div className="timer" aria-hidden><div ref={bar} /></div> : null
 }
 
 /** Wo die Anzeige liegt: auf dem Filz, als Band unten, als Tafel rechts oder groß in der Mitte. */
@@ -81,6 +99,8 @@ function place(s: State, potView: boolean): string {
   if (s.phase === 'lobby') return 'left'
   if (s.phase === 'runde') return 'splash start'
   if (s.phase === 'kasse') return 'side'
+  if (s.phase === 'weiter') return 'side'
+  if (['kampf', 'hiebe', 'ko', 'elster', 'raten', 'ertappt', 'uhu', 'orakel', 'razzia', 'verhoer', 'kaefig', 'koffer', 'auf', 'hochzeit', 'scheidung'].includes(s.phase)) return 'lower'
   if (s.phase === 'zeche') return 'lower late'
   if (s.phase === 'halbzeit' || s.phase === 'wahl' || s.phase === 'tresen' || s.casino && s.phase !== 'karte') return 'lower'
   if (s.phase === 'quote') return 'splash'
@@ -122,12 +142,9 @@ function LobbyBar({ s, onStart }: { s: State; onStart: () => void }) {
   const x = s.settings
   const all = [...SPECIALS, ...VISITS.map((k) => [k, 2] as const)]
   const [open, setOpen] = useState(false)
-  const opt = <K extends keyof typeof x>(k: K, v: (typeof x)[K], label: string) => (
-    <button key={label} className={x[k] === v ? 'on' : ''} aria-pressed={x[k] === v} onClick={() => host.settings({ [k]: v })}>{label}</button>
-  )
   return (
     <motion.div className="bar" initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 80, opacity: 0 }}>
-      <label>{s.players.length < 2 ? 'Partie' : `Partie, etwa ${minutes(s)} Min.`}<span className="seg">{opt('length', 2, 'Kurz')}{opt('length', 3, 'Normal')}{opt('length', 4, 'Lang')}</span></label>
+      <label>{`Partie: ${x.length} Runden${s.players.length < 2 ? '' : `, etwa ${minutes(s)} Min.`}`}<span className="seg">{LENGTHS.map(([n, t]) => <button key={n} className={x.length === n ? 'on' : ''} aria-pressed={x.length === n} onClick={() => host.settings({ length: n })}>{t}<small className="num">{n}</small></button>)}</span></label>
       <label>Spezialrunden<span className="seg"><button aria-expanded={open} onClick={() => setOpen(!open)}>{all.length - x.off.length} von {all.length} an</button></span></label>
       <AnimatePresence>{open && (
         <motion.div className="specials" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 14 }}>
@@ -140,9 +157,14 @@ function LobbyBar({ s, onStart }: { s: State; onStart: () => void }) {
             <button className="ghost" aria-pressed={x.nade !== false} onClick={() => host.settings({ nade: x.nade === false })}>Dynamit: {x.nade === false ? 'aus' : 'an'}</button>
             <button className="ghost" aria-pressed={x.casino !== false} onClick={() => host.settings({ casino: x.casino === false })}>Casino: {x.casino === false ? 'aus' : 'an'}</button>
             <button className="ghost" aria-pressed={x.bar !== false} onClick={() => host.settings({ bar: x.bar === false })}>Barkeeper: {x.bar === false ? 'aus' : 'an'}</button>
+            <button className="ghost" aria-pressed={x.kampf !== false} onClick={() => host.settings({ kampf: x.kampf === false })}>Boxkampf: {x.kampf === false ? 'aus' : 'an'}</button>
+            <button className="ghost" aria-pressed={x.elster !== false} onClick={() => host.settings({ elster: x.elster === false })}>Elster: {x.elster === false ? 'aus' : 'an'}</button>
+            <button className="ghost" aria-pressed={x.uhu !== false} onClick={() => host.settings({ uhu: x.uhu === false })}>Uhu: {x.uhu === false ? 'aus' : 'an'}</button>
+            <button className="ghost" aria-pressed={x.razzia !== false} onClick={() => host.settings({ razzia: x.razzia === false })}>Razzia: {x.razzia === false ? 'aus' : 'an'}</button>
+            <button className="ghost" aria-pressed={x.koffer !== false} onClick={() => host.settings({ koffer: x.koffer === false })}>Schwarzmarkt: {x.koffer === false ? 'aus' : 'an'}</button>
+            <button className="ghost" aria-pressed={x.hochzeit !== false} onClick={() => host.settings({ hochzeit: x.hochzeit === false })}>Hochzeit: {x.hochzeit === false ? 'aus' : 'an'}</button>
             <button className="ghost" aria-pressed={x.cards !== false} onClick={() => host.settings({ cards: x.cards === false })}>Erklärkarten: {x.cards === false ? 'aus' : 'an'}</button>
             <button className="ghost" onClick={() => host.settings({ off: x.off.length ? [] : all.map(([k]) => k) })}>{x.off.length ? 'Alle an' : 'Alle aus'}</button>
-            {!x.off.includes('dumm') && <><label>Dümmster (bei vielen kürzer): Runden<span className="seg">{opt('passes', 1, '1')}{opt('passes', 2, '2')}{opt('passes', 3, '3')}</span></label><label>Leben<span className="seg">{opt('lives', 1, '1')}{opt('lives', 2, '2')}</span></label></>}
           </div>
         </motion.div>
       )}</AnimatePresence>
@@ -167,7 +189,7 @@ function Rule({ s }: { s: State }) {
     <motion.div className="rule" initial={{ rotateY: 90, y: 40, opacity: 0 }} animate={{ rotateY: 0, y: 0, opacity: 1 }} transition={{ type: 'spring', stiffness: 170, damping: 20 }}>
       <h2>{titleOf(id)}</h2>
       <ol>{x.steps.map(([Icon, t], i) => <motion.li key={t} initial={{ opacity: 0, x: -24 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.35 + i * 0.25 }}><Icon aria-hidden /><span>{t}</span></motion.li>)}</ol>
-      <p className="win">{x.win}</p>
+      <p className="win">{fill(x.win, s.lvl ?? 1)}</p>
       <p className="ready">{n ? `${n} von ${all.length} haben es verstanden` : 'Alles klar? Drückt am Handy auf „Verstanden“.'}</p>
     </motion.div>
   )
@@ -188,7 +210,7 @@ function usePast(s: State) {
 function Half({ s }: { s: State }) {
   const ids = halfOrder(s), i = Math.min(ids.length - 1, Math.floor((usePast(s) - 0.8) / HALF(ids.length)))
   if (i < 0) return <Pop className="center"><h2 className="big">Zwischenstand</h2></Pop>
-  return <Pop className="center rank" key={i}><i className="num">{ids.length - i}</i><h2 className="big">{name(s, ids[i])}</h2><em className="num">{fmt(s.players.find((p) => p.id === ids[i])!.chips)} Chips</em></Pop>
+  return <Pop className="center rank" key={i}><i className="num">{ids.length - i}</i><h2 className="big">{name(s, ids[i])}</h2><em className="num">{fmt(worth(s.players.find((p) => p.id === ids[i])!))} Chips</em></Pop>
 }
 
 function Table({ s }: { s: State }) {
@@ -225,28 +247,36 @@ function Center({ s }: { s: State }) {
   if (s.phase === 'lobby') return <Lobby s={s} />
   if (s.phase === 'runde') {
     const end = r!.kind === 'finale'
-    return <><motion.div className="cut" initial={{ opacity: 1 }} animate={{ opacity: 0 }} transition={{ duration: 0.55, ease: 'easeOut' }} /><motion.div className="roundno" initial={{ opacity: 0, letterSpacing: '.28em', scale: 0.92 }} animate={{ opacity: [0, 1, 1, 0], letterSpacing: '0em', scale: 1.04 }} transition={{ duration: 3.3, times: [0, 0.16, 0.84, 1], letterSpacing: { duration: 1.1, ease: 'easeOut' } }}>{end ? 'Letzte Runde' : <>Runde <b className="num">{s.idx + 1}</b></>}</motion.div></>
+    return <><motion.div className="cut" initial={{ opacity: 1 }} animate={{ opacity: 0 }} transition={{ duration: 0.55, ease: 'easeOut' }} /><motion.div className="roundno" initial={{ opacity: 0, letterSpacing: '.28em', scale: 0.92 }} animate={{ opacity: [0, 1, 1, 0], letterSpacing: '0em', scale: 1.04 }} transition={{ duration: 3.3, times: [0, 0.16, 0.84, 1], letterSpacing: { duration: 1.1, ease: 'easeOut' } }}>{end ? 'Letzte Runde' : <>Runde <b className="num">{turnOf(s).n}</b></>}<small>{end ? 'Das Finale' : turnOf(s).all ? 'Jeder ist einmal dran' : 'Alle spielen zusammen'}</small></motion.div></>
   }
   if (s.phase === 'halbzeit') return <Half s={s} />
+  if (s.phase !== 'karte') {
+    if (s.kampf) return <Brawl s={s} />
+    if (s.elster) return <Magpie s={s} />
+    if (s.uhu?.open) return <Oracle s={s} />
+    if (s.razzia) return <Police s={s} />
+    if (s.koffer) return <Case s={s} />
+    if (s.ehe?.open) return <Couple s={s} />
+  }
   if (s.phase === 'tresen') return <Pop className="center"><h2 className="big">{name(s, s.bar!.by)} ruft den Barkeeper</h2><p>Wer muss gleich Trinkgeld zahlen? Das Geld bekommt {name(s, s.bar!.by)}.</p></Pop>
-  if (s.phase === 'zeche') return <Pop className="center"><h2 className="big">{name(s, s.bar!.at!)} zahlt {fmt(s.bar!.amt)} Chips Trinkgeld</h2><p>{s.bar!.amt ? `Alles für ${name(s, s.bar!.by)}. Zum Wohl!` : 'Da war leider nichts zu holen.'}</p></Pop>
+  if (s.phase === 'zeche') return <Pop className="center"><h2 className="big">{name(s, s.bar!.at!)} zahlt {fmt(s.bar!.amt)} Chips Trinkgeld</h2><p>Alles für {name(s, s.bar!.by)}. Zum Wohl!</p></Pop>
   if (s.casino && s.phase !== 'karte') return <Table s={s} />
   if (s.phase === 'debts') return <Debts s={s} />
   if (s.phase === 'final') return <Final s={s} />
   if (s.gun) return s.gun.at
-    ? <Pop className="center"><h2>{s.gun.by === SHERIFF ? 'Der Sheriff' : name(s, s.gun.by)} erwischt {name(s, s.gun.at)}</h2><p>{s.gun.amt ? `${fmt(s.gun.amt)} Chips ${s.gun.by === SHERIFF ? 'Kopfgeld' : 'Beute'}` : 'Leider nichts zu holen'}</p></Pop>
-    : <Pop className="center"><h2>{name(s, s.gun.by)} hat die Flinte</h2><p>Zweimal in Folge richtig getippt. Wer kriegt die Ladung ab?</p></Pop>
+    ? <Pop className="center"><h2>{s.gun.by === SHERIFF ? 'Der Sheriff' : name(s, s.gun.by)} erwischt {name(s, s.gun.at)}</h2><p>{fmt(s.gun.amt)} Chips {s.gun.by === SHERIFF ? 'Kopfgeld' : 'Beute'}</p></Pop>
+    : <Pop className="center"><h2>{name(s, s.gun.by)} hat die Flinte geladen</h2><p>Zwei Wetten in Folge gewonnen! Wer kriegt die Ladung ab?</p></Pop>
   if (s.phase === 'karte') return <Rule s={s} />
   if (s.nade) {
     const at = name(s, s.nade.at)
-    if (s.phase === 'granate') return <Pop className="center"><p className="what">{bombOf(s).q}</p><h2>Dynamit! Nennt reihum einen Begriff</h2><p>Die Lunte wird immer kürzer. Wer nichts mehr weiß, fliegt in die Luft und verliert {NADE} Chips.</p></Pop>
+    if (s.phase === 'granate') return <Pop className="center"><p className="what">{bombOf(s).q}</p><h2>Dynamit! Nennt reihum einen Begriff</h2><p>Die Lunte wird immer kürzer. Wer nichts mehr weiß, fliegt in die Luft und verliert {BAD.nade[0] * 100} Prozent seiner Chips.</p></Pop>
     if (s.phase === 'heiss') {
       const l = s.nade.last
       return <div className="center hot"><p className="what">{bombOf(s).q}</p><h2 key={at}>{at} hat das Dynamit</h2><p className="said" aria-live="polite">{l ? <><em className={l.ok ? 'plus' : 'minus'}>{l.text}</em> {l.ok ? 'zählt' : l.dup ? 'war schon' : 'steht nicht auf der Liste'}</> : 'Einen Begriff ins Handy tippen'}</p></div>
     }
-    return <Pop className="center"><h2 className="big">Bumm! {at} fällt nichts mehr ein</h2><p>{s.nade.used.length} {s.nade.used.length === 1 ? 'Begriff' : 'Begriffe'} habt ihr geschafft. {s.nade.amt ? `${fmt(s.nade.amt)} Chips sind futsch` : 'Da war nichts mehr zu holen'}</p></Pop>
+    return <Pop className="center"><h2 className="big">Bumm! {at} fällt nichts mehr ein</h2><p>{s.nade.used.length} {s.nade.used.length === 1 ? 'Begriff' : 'Begriffe'} habt ihr geschafft. {fmt(s.nade.amt)} Chips gehen an die anderen.</p></Pop>
   }
-  if (s.guest) return <Pop className="center"><h2>Der Bankvogel leiht {name(s, s.guest)} {LOAN} Chips</h2><p>Abgerechnet wird am Ende, mit Zinsen.</p></Pop>
+  if (s.guest) return <Pop className="center"><h2>Der Bankvogel bringt {name(s, s.guest)} einen Kredit</h2><p>Abgerechnet wird am Ende, mit Zinsen.</p></Pop>
   if (!r) return null
   const q = QUESTIONS[r.q]
   const mod = MODS[r.mod]
@@ -254,7 +284,8 @@ function Center({ s }: { s: State }) {
   const who = r.who[0]
 
   if (s.phase === 'title' && r.kind === 'kopfgeld') return <Wanted s={s} />
-  if (s.phase === 'title' && r.kind === 'don') return <div className="center"><h2 className="big">Don Krähone kassiert Schutzgeld</h2><p>Eine Frage für alle. Wer falsch liegt, zahlt {PROTECTION} Chips an die, die es wissen.</p></div>
+  if (s.phase === 'title' && r.kind === 'gericht') return <div className="center"><h2 className="big">{name(s, who)} steht vor Gericht</h2><p>{fmt(debt(s.players.find((p) => p.id === who)!))} Schulden! Eine richtige Antwort streicht die Hälfte, eine falsche macht sie noch größer.</p></div>
+  if (s.phase === 'title' && r.kind === 'don') return <div className="center"><h2 className="big">Don Krähone kassiert Schutzgeld</h2><p>Eine Frage für alle. Wer falsch liegt, zahlt {BAD.don[0] * 100} Prozent seiner Chips an die, die es wissen.</p></div>
   if (s.phase === 'wahl') return <Pop className="center"><h2>{name(s, who)} darf sich das Thema aussuchen</h2><div className="pickcat">{r.choice!.map((i, k) => <span key={i}>{k > 0 && <i>oder</i>}<b>{CATS[QUESTIONS[i].c]}</b></span>)}</div><p>Das Vorrecht des Letzten.</p></Pop>
   if (s.phase === 'title')
     return (
@@ -279,8 +310,9 @@ function Center({ s }: { s: State }) {
 
   if (s.phase === 'lie') return <Pop className="center">{cat}<h2 className={long(q.q)}>{q.q}</h2><p>Erfindet eine Antwort, die die anderen glauben.</p><p>{Object.keys(r.lies).length} von {n} Lügen sind fertig</p></Pop>
   if (s.phase === 'poll') return <Pop className="center"><h2 className={long(r.ask!)}>{r.ask}</h2><p>Stimmt geheim am Handy ab.</p><p>{Object.keys(r.polls).length} von {n} haben abgestimmt</p></Pop>
-  if (s.phase === 'bid' && r.kind === 'finale') return <Pop className="center">{cat}<h2 className="big">Wie viel riskiert ihr?</h2><p>Eine letzte Frage für alle. Richtig bringt den Einsatz dazu, falsch kostet ihn.</p><p>{Object.keys(r.bids).length} von {n} haben gesetzt</p></Pop>
-  if (s.phase === 'bid') return <Pop className="center">{cat}<h2 className="big">Was ist euch die Frage wert?</h2><p>Richtig bringt {fmt(PRIZE[q.d])} Chips, falsch kostet das Gebot.</p><p>{Object.keys(r.bids).length} von {n} haben geboten</p></Pop>
+  if (s.phase === 'bid' && r.kind === 'finale') return <Pop className="center">{cat}<h2 className="big">Wie hoch traut ihr euch?</h2><p>Drei Fragen, jede schwerer. Euer Einsatz kommt 2-, 4- oder 8-fach zurück.</p><p>{Object.keys(r.bids).length} von {n} haben gesetzt</p></Pop>
+  if (s.phase === 'weiter') return <Climb s={s} cat={cat} />
+  if (s.phase === 'bid') return <Pop className="center">{cat}<h2 className="big">Was ist euch die Frage wert?</h2><p>Richtig bringt {fmt(up(s, PRIZE[q.d]))} Chips, falsch kostet das Gebot.</p><p>{Object.keys(r.bids).length} von {n} haben geboten</p></Pop>
   if (s.phase === 'sold') return <Pop className="center"><h2 className="big">{name(s, who)} bekommt die Frage</h2><p>Für {fmt(r.price)} Chips. Zum Ersten, zum Zweiten und verkauft!</p></Pop>
   if (list && (s.phase === 'liste' || s.phase === 'reveal')) return <Five s={s} />
   if (s.phase === 'blitz') return (
@@ -339,7 +371,7 @@ function Center({ s }: { s: State }) {
     return (
       <Pop className="center wide">
         <h2>Wer war am dümmsten?</h2>
-        <ul className="wrongs">{r.wrong.slice(-6).map((w, i) => <motion.li key={i} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.15 }}><b>{name(s, w.pid)}</b><span>{w.q}</span><em>{w.a}</em></motion.li>)}</ul>
+        <ul className="wrongs">{r.wrong.slice(-6).map((w, i) => <motion.li key={i} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.15 }}><b>{name(s, w.pid)}</b><span>{w.q}</span><em className="minus">{w.said || 'keine Antwort'}</em><em>{w.a}</em></motion.li>)}</ul>
         <p>{Object.keys(r.votes).length} von {s.players.length} haben abgestimmt</p>
       </Pop>
     )
@@ -362,15 +394,15 @@ function Center({ s }: { s: State }) {
       {!r.doubling && cat}{score}
       <h2 className={long(q.q)}>{q.q}</h2>
       <Opts q={q} solved={solved} tol={r.kind !== 'near'} />
-      {r.kind === 'near' && <p className="tol">Im Topf: {fmt(nearPot(n))} Chips, genau getroffen das Doppelte</p>}
+      {r.kind === 'near' && <p className="tol">Im Topf: {fmt(up(s, nearPot(n)))} Chips, genau getroffen das Doppelte</p>}
       {s.phase === 'buzz' && <p>{r.locked.length ? 'Falsch! Jetzt darf die andere Seite.' : 'Wer zuerst buzzert, antwortet.'}</p>}
-      {s.phase === 'answer' && <p>{many ? `${Object.keys(r.typed).length} von ${s.players.length} haben geantwortet` : `${name(s, r.buzzed ?? who)} antwortet …`}</p>}
-      {s.phase === 'say' && <p><b>{name(s, dummTurn(s))}</b>, sag es laut!</p>}
+      {s.phase === 'answer' && <p>{many ? `${Object.keys(r.typed).length} von ${answering(s).length} haben geantwortet` : `${name(s, r.buzzed ?? who)} antwortet …`}</p>}
+      {s.phase === 'say' && <p><b>{name(s, dummTurn(s))}</b>, tipp die Antwort ein!</p>}
       {solved && (
         <>
-          {one && <motion.div className="typed" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.3 }}>„{typed || 'keine Antwort'}“</motion.div>}
-          <motion.div className={'solution ' + (r.kind === 'dumm' ? '' : ok ? 'ok' : 'no')} initial={{ rotateX: 90, opacity: 0 }} animate={{ rotateX: 0, opacity: 1 }} transition={{ delay: one ? 1.4 : 0.2, type: 'spring', stiffness: 160, damping: 16 }}>{solution(q)}</motion.div>
-          {r.kind === 'dumm' && <p>Hat {name(s, dummTurn(s))} es gewusst? Stimmt ab.</p>}
+          {(one || r.kind === 'dumm') && <motion.div className="typed" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.3 }}>„{(r.kind === 'dumm' ? r.typed[dummTurn(s)] : typed) || 'keine Antwort'}“</motion.div>}
+          <motion.div className={'solution ' + ((r.kind === 'dumm' ? r.ok[dummTurn(s)] : ok) ? 'ok' : 'no')} initial={{ rotateX: 90, opacity: 0 }} animate={{ rotateX: 0, opacity: 1 }} transition={{ delay: one ? 1.4 : r.kind === 'dumm' ? 0.9 : 0.2, type: 'spring', stiffness: 160, damping: 16 }}>{solution(q)}</motion.div>
+          {r.kind === 'dumm' && <motion.button className="ghost" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.4 }} onClick={() => host.flip(dummTurn(s))}>{r.ok[dummTurn(s)] ? 'Doch falsch' : 'Doch richtig'}</motion.button>}
           {one && <motion.button className="ghost" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 2 }} onClick={() => host.flip(who)}>{ok ? 'Doch falsch' : 'Doch richtig'}</motion.button>}
           {(r.kind === 'duel' || r.kind === 'team') && <p>{r.winner ? `${name(s, r.winner)} hat es gewusst` : 'Keiner hat es gewusst'}</p>}
         </>
@@ -400,7 +432,7 @@ function Five({ s }: { s: State }) {
         })}
       </ol>
       {over && !exact && more.length > 0 && <p className="more">Auch richtig: {more.slice(0, 8).join(', ')}{more.length > 8 && ' …'}</p>}
-      <p className="last">{r.last && (r.last.dup ? `${r.last.right || r.last.text} hatten wir schon` : r.last.ok ? !over && <em className="plus">{r.last.right} zählt</em> : <><em className="minus">„{r.last.text}“ zählt nicht</em> {missOpen(r) && <button className="ghost" onClick={host.accept}>Zählt doch</button>}</>)}{!r.last && `Jeder Treffer bringt ${LIST_PAY[l.d]} Chips, alle fünf noch 200 dazu.`}</p>
+      <p className="last">{r.last && (r.last.dup ? `${r.last.right || r.last.text} hatten wir schon` : r.last.ok ? !over && <em className="plus">{r.last.right} zählt</em> : <><em className="minus">„{r.last.text}“ zählt nicht</em> {missOpen(r) && <button className="ghost" onClick={host.accept}>Zählt doch</button>}</>)}{!r.last && `Jeder Treffer bringt ${fmt(up(s, LIST_PAY[l.d]))} Chips, alle fünf noch ${fmt(up(s, GOOD.five))} dazu.`}</p>
     </div>
   )
 }
@@ -414,7 +446,7 @@ function Wanted({ s }: { s: State }) {
       <img src={BIRDS[p.color]} alt="" />
       <b>{p.name}</b>
       <em className="num">{fmt(s.r!.price)} Chips</em>
-      <p>Falsche Antwort, und der Sheriff drückt ab. Wer dagegen gewettet hat, teilt sich das Kopfgeld.</p>
+      <p>Falsche Antwort, und der Sheriff drückt ab. Wer dagegen gewettet hat, teilt sich das Kopfgeld. Gewusst bringt {fmt(up(s, BOUNTY))} Chips.</p>
     </motion.div>
   )
 }
@@ -475,6 +507,86 @@ function RevealAll({ s }: { s: State }) {
       {done && <Pop className="solution ok">{solution(q)}</Pop>}
     </div>
   )
+}
+
+/** Finale zwischen zwei Fragen: Wer steht wo auf der Leiter? */
+function Climb({ s, cat }: { s: State; cat: React.ReactNode }) {
+  const r = s.r!, open = climbing(r).filter((i) => r.go![i] === undefined)
+  return (
+    <Pop className="center wide">
+      <h2 className="big">Aussteigen oder weiter zocken?</h2>
+      <ul className={'answers' + (r.who.length > 7 ? ' tight' : '')}>
+        {r.who.map((id) => {
+          const fell = r.fallen!.includes(id), out = r.out![id], amt = r.bids[id] ?? 0
+          return <li key={id} className={fell ? 'no' : out === undefined ? 'boss' : 'ok'}><b>{name(s, id)}</b><span>{fell ? 'gestürzt' : out === 0 ? 'schaut zu' : out ? 'ausgestiegen' : r.go![id] === undefined ? 'überlegt' : 'hat entschieden'}</span><em className="num">{signed(fell ? -amt : amt * STEPS[out ?? r.count])}</em></li>
+        })}
+      </ul>
+      <p>Frage {r.count + 1} bringt den {STEPS[r.count + 1]}-fachen Einsatz als Gewinn.</p>{cat}
+      <p>{open.length ? `${open.length === 1 ? 'Einer überlegt' : open.length + ' überlegen'} noch` : 'Alle haben entschieden'}</p>
+    </Pop>
+  )
+}
+/** Boxkampf: Wetten, dann zwei Kraftbalken, dann der Sieger */
+function Brawl({ s }: { s: State }) {
+  const k = s.kampf!, t = usePast(s), [a, b] = k.who.map((i) => name(s, i)), all = fans(s), n = Object.keys(k.bets).length
+  if (s.phase === 'kampf') return <Pop className="center"><h2 className="big">{a} gegen {b}</h2><p>{all.length ? 'Boxkampf! Setzt am Handy auf den Sieger.' : 'Boxkampf! Macht euch bereit.'}</p>{all.length > 0 && <p>{n} von {all.length} haben gesetzt</p>}</Pop>
+  if (s.phase === 'ko') return <Pop className="center"><h2 className="big">{[a, b][k.win]} gewinnt!</h2><p>{k.hits[0]} zu {k.hits[1]} Schläge. {fmt(k.out[k.who[k.win]])} Chips Siegprämie.</p></Pop>
+  if (t < BOX.ready) return <div className="center"><h2 className="big" key={Math.floor(t)}>{Math.max(1, Math.ceil(BOX.ready - t))}</h2><p>{a} und {b}: Gleich auf den Knopf hämmern!</p></div>
+  const top = Math.max(20, ...k.hits)
+  return <div className="center punches"><b className="clock2 num">{Math.max(0, Math.ceil(BOX.ready + BOX.secs - t))}</b>{[a, b].map((x, i) => <div key={i} className={'bar' + i}><span>{x}</span><i><em style={{ transform: `scaleX(${k.hits[i] / top})`, background: COLORS[s.players.find((p) => p.id === k.who[i])!.color] }} /></i><b className="num">{k.hits[i]}</b></div>)}</div>
+}
+
+function Magpie({ s }: { s: State }) {
+  const e = s.elster!, t = usePast(s), all = here(s), n = all.filter((i) => e.picks[i]).length
+  if (s.phase === 'elster') return <Pop className="center"><h2 className="big">Pst! Da schleicht jemand …</h2><p>Die Elster klaut gleich bei einem von euch. Alle Kontostände sind verdeckt.</p></Pop>
+  if (s.phase === 'raten') return <Pop className="center"><h2 className="big">Wen hat sie beklaut?</h2><p>Richtig bringt {fmt(tipPay(s))} Chips, falsch kostet {BAD.elster[0] * 100} Prozent.</p><p>{n} von {all.length} haben einen Verdacht</p></Pop>
+  if (t < 2) return <div className="center"><h2 className="big">Beklaut wurde …</h2></div>
+  const right = all.filter((i) => e.picks[i] === e.at)
+  return <Pop className="center"><h2 className="big">{name(s, e.at)} fehlen {fmt(e.amt)} Chips!</h2><p>{right.length ? `Richtig geraten: ${right.map((i) => name(s, i)).join(', ')}` : 'Keiner hat es gemerkt.'}</p></Pop>
+}
+
+function Oracle({ s }: { s: State }) {
+  const u = s.uhu!, t = usePast(s), all = here(s), end = s.phase === 'orakel'
+  const right = all.filter((i) => u.picks[i] !== undefined && u.ok[u.picks[i]])
+  return (
+    <Pop className="center">
+      <h2>{end ? 'Was ist wahr geworden?' : 'Der Uhu sieht drei Dinge für die nächste Runde'}</h2>
+      <ul className="visions">{u.see.map((o, i) => {
+        const shown = end && t > 1 + i * 0.7
+        return <li key={i} className={!shown || u.ok[i] === null ? '' : u.ok[i] ? 'ok' : 'no'}><i>{LETTERS[i]}</i><b>{omenText(s, o)}</b><em className="num">{shown ? (u.ok[i] ? 'wahr' : u.ok[i] === null ? 'offen' : 'falsch') : `+${fmt(o.gain)}`}</em></li>
+      })}</ul>
+      <p>{!end ? `Welche wird wahr? ${all.filter((i) => u.picks[i] !== undefined).length} von ${all.length} haben gewählt` : t < 3.2 ? ' ' : right.length ? `Richtig gewählt: ${right.map((i) => name(s, i)).join(', ')}` : 'Keiner lag richtig.'}</p>
+    </Pop>
+  )
+}
+
+function Police({ s }: { s: State }) {
+  const z = s.razzia!, t = usePast(s), q = QUESTIONS[z.q], all = here(s)
+  if (s.phase === 'razzia') return <Pop className="center"><h2 className="big">Razzia! Keiner verlässt den Raum</h2><p>Gleich kommt eine Frage an alle. Wer sie nicht weiß, macht sich verdächtig.</p></Pop>
+  if (s.phase === 'verhoer' || t < 2.4) return (
+    <div className="center"><h2>{q.q}</h2>
+      <Opts q={q} solved={s.phase === 'kaefig'} />
+      <p>{s.phase === 'kaefig' ? 'Und festgenommen wird …' : `${all.filter((i) => z.picks[i]).length} von ${all.length} haben geantwortet`}</p>
+    </div>
+  )
+  if (!z.loser) return <Pop className="center"><h2 className="big">Keiner muss in den Käfig</h2><p>{suspects(s).length ? `${suspects(s).map((i) => name(s, i)).join(', ')} lag falsch, saß heute aber schon.` : 'Ihr wusstet es alle. Die Polizei zieht ab.'}</p></Pop>
+  const n = suspects(s).length
+  return <Pop className="center"><h2 className="big">{name(s, z.loser)} muss in den Käfig</h2><p>{n > 1 ? `${n} lagen falsch, ${name(s, z.loser)} war der Langsamste. ` : 'Als Einziger falsch. '}{fmt(z.amt)} Chips Strafe und eine Runde lang keine Wetten.</p></Pop>
+}
+
+/** Schwarzmarkt: Geld oder Bombe */
+function Case({ s }: { s: State }) {
+  const k = s.koffer!, t = usePast(s), who = name(s, k.at)
+  if (s.phase === 'koffer') return t < 4 ? <Pop className="center"><h2 className="big">Psst! Kuckuck Kalle hat da was</h2></Pop> : <Pop className="center"><h2 className="big">Nimmst du den Koffer, {who}?</h2><p>Geld: <b className="plus">+{fmt(k.win)}</b> &nbsp; Bombe: <b className="minus">−{fmt(k.lose)}</b></p></Pop>
+  if (t < 3) return <div className="center"><h2 className="big">{who} {k.take ? 'nimmt den Koffer …' : 'lehnt ab. Drin war …'}</h2></div>
+  return <Pop className="center"><h2 className="big">{k.money ? (k.take ? `${fmt(k.win)} Chips für ${who}!` : `${fmt(k.win)} Chips! Pech gehabt`) : k.take ? `Bumm! ${who} verliert ${fmt(k.lose)} Chips` : 'Eine Bombe! Alles richtig gemacht'}</h2></Pop>
+}
+
+/** Hochzeit: eine Runde lang teilen */
+function Couple({ s }: { s: State }) {
+  const e = s.ehe!, [a, b] = e.who.map((i) => name(s, i))
+  if (s.phase === 'hochzeit') return <Pop className="center"><h2 className="big">{a} und {b} sind jetzt verheiratet</h2><p>Eine Runde lang teilt ihr alles: jeden Gewinn und jeden Verlust.</p></Pop>
+  return <Pop className="center"><h2 className="big">Die Ehe ist vorbei</h2><p>{a}: {signed(e.plus[0])}, {b}: {signed(e.plus[1])}. {e.amt ? `${e.amt > 0 ? a : b} gibt ${fmt(Math.abs(e.amt))} Chips ab.` : 'Da gibt es nichts zu teilen.'}</p></Pop>
 }
 
 function RevealBluff({ s }: { s: State }) {
@@ -541,7 +653,7 @@ function Payout({ s }: { s: State }) {
       <ul className={'pays' + (rows.length > 7 ? ' tight' : '')}>
         {rows.map((x, i) => (
           <motion.li key={i} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.08 }}>
-            <b>{name(s, x.pid)}</b><span>{x.text}</span><em className={x.ok ? 'plus' : 'minus'}>{signed(x.delta)}</em>
+            <b>{name(s, x.pid)}</b><span>{x.text}</span><em className={x.ok ? 'plus' : 'minus'}>{x.delta ? signed(x.delta) : ''}</em>
           </motion.li>
         ))}
       </ul>
@@ -571,7 +683,7 @@ function Final({ s }: { s: State }) {
       <ol className={'final' + (list.length > 7 ? ' tight' : '')}>
         {list.map((p, i) => (
           <motion.li key={p.id} initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.8 + i * 0.12 }}>
-            <i>{i + 1}</i><b>{p.name}</b><span>{p.hits} von {p.bets} Wetten</span><em className="num">{fmt(p.chips)}</em>
+            <i>{i + 1}</i><b>{p.name}</b><span>{p.hits} von {p.bets} Wetten</span><em className={'num' + (p.chips < 0 ? ' minus' : '')}>{fmt(p.chips)}</em>
           </motion.li>
         ))}
       </ol>
@@ -622,6 +734,8 @@ export function Tv() {
     if (!(s.phase === 'title' && r && VISITS.includes(r.kind)) && ['title', 'karte', 'quote', 'sold', 'blitz', 'liste'].includes(s.phase)) sfx.title()
     if (s.phase === 'runde') sfx.round()
     if (s.phase === 'kugel') { const t = setTimeout(sfx.right, (ROLL + 1.8) * 1000); return () => clearTimeout(t) }
+    if (s.phase === 'judge') { const t = setTimeout(() => (s.r!.ok[dummTurn(s)] ? sfx.right() : sfx.wrong()), 900); return () => clearTimeout(t) }
+    if (s.phase === 'weiter') sfx.title()
     if (s.phase === 'final') sfx.win()
     if (s.phase === 'voted') sfx.wrong()
     if (s.phase === 'reveal' && r && (isSingle(r.kind) || r.kind === 'duel' || r.kind === 'team' || r.kind === 'blitz' || r.kind === 'liste')) {
@@ -646,7 +760,7 @@ export function Tv() {
     <main ref={root} className={'tv ' + (intro ? 'intro' : s.phase) + (r && VISITS.includes(r.kind) ? ' v-' + r.kind : '')}>
       <header>
         <span className="brand">{s.phase !== 'lobby' && 'Die Quote'}</span>
-        {playing && r && <span className="round">{s.phase === 'halbzeit' ? 'Zwischenstand' : s.nade || s.casino || s.bar ? titleOf(cardOf(s)) : r.mod !== 'none' ? MODS[r.mod].name : ROUND[r.kind].name}<i>Runde {s.idx + 1} von {s.plan.length}</i><i>{s.waiting?.length ? `${s.waiting.map((p) => p.name).join(', ')} gleich dabei` : `Mitspielen: ${code}`}</i></span>}
+        {playing && r && <span className="round">{s.phase === 'halbzeit' ? 'Zwischenstand' : extraOf(s) ? titleOf(cardOf(s)) : r.mod !== 'none' ? MODS[r.mod].name : ROUND[r.kind].name}<i>Runde {turnOf(s).n} von {turnOf(s).of}{turnOf(s).all > 0 && `, ${turnOf(s).done} von ${turnOf(s).all} dran`}</i><i>{s.waiting?.length ? `${s.waiting.map((p) => p.name).join(', ')} gleich dabei` : `Mitspielen: ${code}`}</i></span>}
         <span className="tools">
           {playing && <button onClick={host.pause} aria-label={s.pausedLeft !== null ? 'Weiter' : 'Pause'} title="Leertaste">{s.pausedLeft !== null ? <Play /> : <Pause />}</button>}
           {playing && <button onClick={host.skip} aria-label="Überspringen" title="Pfeil rechts"><SkipForward /></button>}

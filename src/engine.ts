@@ -13,12 +13,12 @@ import { CATS, options, QUESTIONS, quick, solution, type Question } from './ques
  * bevor aufgelöst wird (Ausnahme: der Insider).
  */
 
-export type Kind = 'normal' | 'all' | 'duel' | 'team' | 'dumm' | 'bluff' | 'geier' | 'auktion' | 'near' | 'blitz' | 'wer' | 'liste' | 'kopfgeld' | 'don' | 'finale'
+export type Kind = 'normal' | 'all' | 'duel' | 'team' | 'dumm' | 'bluff' | 'geier' | 'auktion' | 'near' | 'blitz' | 'wer' | 'liste' | 'kopfgeld' | 'don' | 'gericht' | 'finale'
 /** Spezialrunden und wie viele Leute sie mindestens brauchen */
 export const SPECIALS: [Kind, number][] = [['liste', 2], ['all', 2], ['duel', 3], ['dumm', 3], ['team', 4], ['bluff', 3], ['geier', 2], ['auktion', 2], ['near', 3], ['blitz', 2], ['wer', 3]]
-/** Diese Runden lost niemand aus, sie brauchen einen Anlass: Den Sheriff ruft ein klarer Vorsprung, den Don ein verzocktes All-in oder ein Kredit */
-export const VISITS: Kind[] = ['kopfgeld', 'don']
-const isGuestSolo = (k: Kind) => k === 'kopfgeld'
+/** Diese Runden lost niemand aus, sie brauchen einen Anlass: Den Sheriff ruft ein klarer Vorsprung, den Don ein verzocktes All-in oder ein Kredit, den Richter jemand mit Schulden */
+export const VISITS: Kind[] = ['kopfgeld', 'don', 'gericht']
+export const isGuestSolo = (k: Kind) => k === 'kopfgeld' || k === 'gericht'
 export type Mod = 'none' | 'blind' | 'sturz' | 'insider'
 export type Phase =
   | 'lobby' | 'title' | 'stake' | 'quote' | 'bet' | 'lift' | 'answer' | 'reveal' | 'payout' | 'double'
@@ -27,10 +27,22 @@ export type Phase =
   | 'bank' | 'aim' | 'shot'
   | 'runde' | 'wahl' | 'halbzeit' | 'tresen' | 'zeche'
   | 'roulette' | 'kugel' | 'einsatz' | 'karten' | 'haus' | 'kasse'
-  | 'granate' | 'heiss' | 'boom' | 'karte'
+  | 'granate' | 'heiss' | 'boom' | 'karte' | 'weiter'
+  | 'kampf' | 'hiebe' | 'ko' | 'elster' | 'raten' | 'ertappt' | 'uhu' | 'orakel' | 'razzia' | 'verhoer' | 'kaefig'
+  | 'koffer' | 'auf' | 'hochzeit' | 'scheidung'
 
 /** Erklärkarten: eine je Rundenart und eine für die Granate (Texte in regeln.ts) */
-export type CardId = Kind | 'granate' | 'bar' | Game
+export type CardId = Kind | 'granate' | 'bar' | 'kampf' | 'elster' | 'uhu' | 'razzia' | 'koffer' | 'hochzeit' | Game
+/**
+ * Eine Vision des Uhus für die nächste Runde, ganz konkret mit Namen oder Zahl:
+ * A verhaut seine Frage, A gewinnt mindestens x Chips, A und B wissen beide ihre Frage oder verhauen sie beide,
+ * mindestens x von m Einzelfragen werden gewusst, alle werden gewusst, A führt danach.
+ */
+export interface Omen { k: 'patzt' | 'plus' | 'beide' | 'patzen' | 'mind' | 'alle' | 'fuehrt'; a: string; b: string; x: number; m: number; gain: number }
+export type ExtraKind = 'casino' | 'halb' | 'bar' | 'nade' | 'kampf' | 'elster' | 'uhu' | 'razzia' | 'koffer' | 'hochzeit'
+/** Wer in einer Partie auftreten kann. Jede Partie hat eine andere Besetzung (`makeCast`). */
+export const GUESTS = ['kopfgeld', 'don', 'gericht', 'bar', 'nade', 'kampf', 'elster', 'uhu', 'razzia', 'koffer', 'hochzeit'] as const
+export type Guest = (typeof GUESTS)[number]
 
 export interface Player {
   id: string
@@ -45,8 +57,9 @@ export interface Player {
   hits: number
   answered: number
   right: number
-  /** Richtige Wetten in Folge, ab zwei darf man schießen */
+  /** Richtige Wetten in Folge. Zwei laden die Flinte, und geladen bleibt sie, bis geschossen wurde (`armed` = Nummer der Wette) */
   streak?: number
+  armed?: number
 }
 export interface Bet {
   /** Spieler-ID, Team „A“/„B“, Bluff-Antwort „o0“ oder Blitz-Bereich „b0“ */
@@ -65,11 +78,14 @@ export interface PlanItem {
   kind: Kind
   mod: Mod
   who: string[]
+  /** Zu welcher Runde dieser Zug gehört. Eine Runde heißt: Jeder war einmal dran. */
+  n: number
 }
 export interface Wrong {
   pid: string
   q: string
   a: string
+  said: string
 }
 export interface Round {
   kind: Kind
@@ -96,13 +112,15 @@ export interface Round {
   count: number
   turn: number
   wrong: Wrong[]
-  judged: Record<string, boolean>
   votes: Record<string, string>
   loser: string | null
   lifeLost: string[]
   /** „Der Dümmste fliegt“: an die Zahl der Leute angepasst */
   lives?: number
-  passes?: number
+  /** Finale: Stufe, auf der jemand ausgestiegen ist (0 = nicht mitgespielt), wer gestürzt ist und wer weiterzockt */
+  out?: Record<string, number>
+  fallen?: string[]
+  go?: Record<string, boolean>
   pays: Pay[]
   /** Der Letzte darf sich aus zwei Fragen die Kategorie aussuchen */
   choice?: number[]
@@ -124,7 +142,8 @@ export interface Round {
   miss: string[]
 }
 export interface Settings {
-  length: 2 | 3 | 4
+  /** Anzahl Runden, siehe LENGTHS */
+  length: number
   /** abgewählte Spezialrunden */
   off: Kind[]
   /** Flinte abschaltbar */
@@ -135,8 +154,12 @@ export interface Settings {
   /** Roulette und Blackjack, Barkeeper */
   casino?: boolean
   bar?: boolean
-  passes: 1 | 2 | 3
-  lives: 1 | 2
+  kampf?: boolean
+  elster?: boolean
+  uhu?: boolean
+  razzia?: boolean
+  koffer?: boolean
+  hochzeit?: boolean
 }
 export type Stats = Record<string, Record<string, { n: number; r: number }>>
 export interface State {
@@ -155,10 +178,28 @@ export interface State {
   lastShot?: number
   /** Granate: wer sie hat, welche Kategorie (`li` in BOMBS), was schon genannt wurde, letzter Versuch, Sekunden je Zug, „Zählt doch“-Stimmen */
   nade?: { at: string; li: number; used: string[]; last: { by: string; text: string; ok: boolean; dup?: boolean } | null; secs: number; votes: string[]; amt: number }
-  /** Wann heute noch eine Granate kommt, als Anteil der Partie */
-  nades?: number[]
-  /** Feste Termine der übrigen Extras, als Anteil der Partie */
-  slots?: { kind: 'casino' | 'halb' | 'bar'; at: number }[]
+  /** Termine der Extras, als Anteil der Partie */
+  slots?: { kind: ExtraKind; at: number }[]
+  /** Boxkampf: zwei Spieler, Wetten der anderen, Schläge, Sieger, Geld je Spieler. `free`: zu wenig Chips, wettet auf Kosten des Hauses */
+  kampf?: { who: [string, string]; bets: Record<string, { on: 0 | 1; amt: number }>; free: string[]; hits: [number, number]; win: 0 | 1; out: Record<string, number> }
+  fought?: string[]
+  /** Elster: Opfer, Beute, Tipps */
+  elster?: { at: string; amt: number; picks: Record<string, string>; out: Record<string, number> }
+  /** Drei Visionen für Runde `n`, jeder wählt eine (`picks`). `block`: Welche man nicht wählen darf, weil man sie selbst wahr machen könnte. `got`: wer seine Frage wusste. `ok`: null = nicht entscheidbar */
+  uhu?: { see: Omen[]; n: number; open: boolean; block: Record<string, number[]>; picks: Record<string, number>; base: Record<string, number>; got: Record<string, boolean>; ok: (boolean | null)[]; out: Record<string, number> }
+  /** Razzia: eine Frage an alle, Antwort und Zeit in ms je Spieler */
+  razzia?: { q: number; picks: Record<string, { text: string; ms: number }>; loser: string | null; amt: number }
+  /** Schwarzmarkt: Koffer für `at`, Geld oder Bombe. `take`: hat ihn genommen */
+  koffer?: { at: string; money: boolean; win: number; lose: number; take: boolean | null }
+  dealt?: string[]
+  /** Hochzeit: Die beiden teilen in Runde `n` Gewinn und Verlust. `amt` geht am Ende vom Ersten an den Zweiten (oder zurück) */
+  ehe?: { who: [string, string]; n: number; base: [number, number]; open: boolean; plus: [number, number]; amt: number }
+  wed?: string[]
+  /** Wer in dieser Partie auftritt */
+  cast?: Guest[]
+  /** Wer im Käfig sitzt: Er darf in Runde `n` nicht wetten. Wer heute schon saß, ist in `jailed`. */
+  jail?: { pid: string; n: number }
+  jailed?: string[]
   /** Der Letzte (`by`) schickt den Barkeeper zu `at` */
   bar?: { by: string; at: string | null; amt: number }
   /** Bei wem der Barkeeper schon kassiert hat */
@@ -189,6 +230,9 @@ export interface State {
   read?: string[]
   plan: PlanItem[]
   idx: number
+  /** Zuletzt angesagte Runde und wie viel am Tisch gerade gespielt wird (1 = wie am Anfang, siehe `up`) */
+  shown?: number
+  lvl?: number
   r: Round | null
   used: number[]
   stats: Stats
@@ -208,46 +252,63 @@ export type Msg =
   | { t: 'bid'; amt: number }
   | { t: 'poll'; pid: string }
   | { t: 'buzz' }
-  | { t: 'said' }
-  | { t: 'judge'; ok: boolean }
+  | { t: 'weiter'; yes: boolean } | { t: 'kampf'; on: 0 | 1; amt: number } | { t: 'hau'; n: number }
+  | { t: 'dieb'; pid: string } | { t: 'omen'; n: number } | { t: 'verhoer'; text: string; ms: number } | { t: 'koffer'; yes: boolean }
   | { t: 'vote'; pid: string }
   | { t: 'double'; yes: boolean }
   | { t: 'override' }
-  | { t: 'loan' } | { t: 'shoot'; pid: string }
+  | { t: 'loan'; big?: boolean } | { t: 'shoot'; pid: string }
   | { t: 'wahl'; n: number } | { t: 'bar'; pid: string }
   | { t: 'table'; bets: Record<string, number> } | { t: 'hit' } | { t: 'stand' }
   | { t: 'look'; dir: 1 | -1 }
 
 export const START_CHIPS = 1000
 export const MAX_PLAYERS = 10
-export const LOAN = 100
-export const LOAN_LIMIT = 50
+/** Wählbare Figuren (Nummern in figures.ts und parts.tsx; 10 bis 14 und ab 22 sind Sonderfiguren) */
+export const FIGS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 16, 17, 18, 19, 20, 21]
+/** Boxkampf: Sekunden bis zum Gong, Sekunden zum Draufhauen, höchstens so viele Schläge pro Sekunde, Anteil des Siegers an allen Einsätzen */
+export const BOX = { ready: 3, secs: 12, rate: 15, share: 0.25, win: 200 }
+/** Wählbare Spiellängen in Runden */
+export const LENGTHS: [number, string][] = [[10, 'Sehr kurz'], [15, 'Kurz'], [20, 'Mittel'], [30, 'Lang'], [40, 'Sehr lang']]
 export const SELF_MIN = 100
+/** Rund wirken: 137 → 140, 2.340 → 2.350 */
+const neat = (n: number) => { const k = n >= 10000 ? 100 : n >= 1000 ? 50 : n >= 200 ? 10 : 5; return Math.round(n / k) * k }
+/** Feste Beträge wachsen mit dem Durchschnitt am Tisch, sonst sind 100 Chips am Ende nichts mehr wert. */
+export const scaled = (n: number, lvl = 1) => (lvl <= 1 ? n : neat(n * lvl))
+export const up = (s: State, n: number) => scaled(n, s.lvl)
+/** Strafe: Anteil der eigenen Chips, aber mindestens `min`. Wer weniger hat, rutscht ins Minus. */
+export const cut = (chips: number, share: number, min: number) => Math.max(min, neat(Math.max(0, chips) * share))
+/** Kredit: Die Bank gleicht das Minus aus und legt so viel obendrauf. Zurück kommt es mit Zinsen. */
+export const LOANS = { small: { base: 300, back: 1.25 }, big: { base: 800, back: 1.5 } }
+export const loanLimit = (s: State) => up(s, 50)
+export function loanOffer(s: State, p: Player, big: boolean) {
+  const x = big ? LOANS.big : LOANS.small, amt = up(s, x.base) - Math.min(0, p.chips)
+  return { amt, back: r5(amt * x.back) }
+}
 const ALLIN_SHARE = 0.8
 /** Auktion: Gewinn für die richtige Antwort, je nach Schwierigkeit */
-export const PRIZE: Record<number, number> = { 1: 300, 2: 500, 3: 800 }
+export const PRIZE: Record<number, number> = { 1: 400, 2: 700, 3: 1000 }
 /** 60 Sekunden: darauf kann man setzen */
 export const RANGES = [{ text: '0 bis 2', to: 2, yes: 3.5 }, { text: '3 bis 5', to: 5, yes: 2.3 }, { text: '6 bis 8', to: 8, yes: 2.6 }, { text: '9 oder mehr', to: Infinity, yes: 4.5 }]
 export const rangeOf = (points: number) => 'b' + RANGES.findIndex((x) => points <= x.to)
-export const nearPot = (n: number) => 50 * n
-const FOOLED = 100
+export const nearPot = (n: number) => 100 * n
+/** Grundbeträge der Belohnungen, wachsen über `up` mit */
+export const GOOD = { all: 150, duel: 300, blitz: 75, five: 300, wer: 150, fooled: 150, stay: 200, clean: 200, don: 150, uhu: [200, 400, 800], koffer: 300 }
+/** Strafen: Anteil und Mindestbetrag */
+export const BAD = { gun: [0.15, 100], nade: [0.15, 150], don: [0.2, 150], sheriff: [0.25, 200], bar: [0.25, 150], dumm: [0.25, 200], duel: [0.1, 100], beute: [0.15, 100], elster: [0.05, 50], uhu: [0.05, 50], razzia: [0.1, 100], koffer: [0.2, 150] } as const
+export const bad = (s: State, id: string, k: keyof typeof BAD) => cut(P(s, id).chips, BAD[k][0], BAD[k][1])
 /** So viele richtige Wetten in Folge laden die Flinte, so viele Chips verliert der Getroffene */
 export const STREAK = 2
-export const LOOT = 100
-/** So viele Runden ist die Flinte danach leer */
-const RELOAD = 3
-/** So viel kostet es, wenn die Granate bei einem hochgeht */
-export const NADE = 150
+/** So viele Züge lang schießt danach keiner */
+const RELOAD = 4
 /** Sekunden für den ersten Begriff; mit jeder richtigen Antwort wird es etwas knapper */
 const FUSE = { from: 15, less: 0.5, min: 5 }
 /** Name des Schützen beim Kopfgeld */
 export const SHERIFF = 'sheriff'
-/** Schutzgeld: So viel kostet eine falsche Antwort */
-export const PROTECTION = 150
 /** Der Barkeeper: Der Letzte schickt ihn zu jemandem, der muss so viel Trinkgeld blechen, und das bekommt der Letzte */
-export const tipOf = (chips: number) => Math.min(clamp(r5(chips * 0.2), 100, 500), Math.max(0, chips))
+export const tipOf = (chips: number) => cut(chips, ...BAD.bar)
 /** So viel zahlt der Sheriff, wenn der Gejagte es weiß */
-export const BOUNTY = 300
+export const BOUNTY = 400
 /** Ab diesem Vorsprung vor dem Zweiten kommt der Sheriff */
 const LEAD = 1.3
 /** So viele Runden hat der Tisch danach mindestens Ruhe vor dem Sheriff: einmal reihum plus drei */
@@ -257,8 +318,8 @@ const VISIT_GAP = 4
 
 /** „Nenne fünf“: darauf kann man setzen, Quoten je Schwierigkeit */
 export const LIST_RANGES = [{ text: '0 bis 2', to: 2, yes: [2.8, 2.2, 1.6] }, { text: '3 oder 4', to: 4, yes: [2.6, 2.4, 3.2] }, { text: 'Alle 5', to: Infinity, yes: [1.8, 3, 5] }]
-/** Chips je richtige Antwort; alle fünf bringen noch einmal 200 dazu */
-export const LIST_PAY: Record<number, number> = { 1: 50, 2: 80, 3: 120 }
+/** Chips je richtige Antwort; alle fünf bringen noch einmal GOOD.five dazu */
+export const LIST_PAY: Record<number, number> = { 1: 75, 2: 120, 3: 180 }
 export const betText = (id: string) => (id[0] === 'n' ? LIST_RANGES[Number(id[1])].text : RANGES[Number(id[1])].text)
 
 const r5 = (n: number) => Math.round(n / 5) * 5
@@ -268,18 +329,17 @@ const nameKey = (n: string) => n.trim().toLowerCase()
 export function newState(stats: Stats = {}, used: number[] = [], settings?: Settings): State {
   return {
     phase: 'lobby', until: null, total: 0, pausedLeft: null, players: [],
-    settings: { length: 3, passes: 3, lives: 2, ...settings, off: (settings?.off ?? []).filter((k) => VISITS.includes(k) || SPECIALS.some(([x]) => x === k)) },
+    settings: { ...settings, length: LENGTHS.some(([n]) => n === settings?.length) ? settings!.length : 20, off: (settings?.off ?? []).filter((k) => VISITS.includes(k) || SPECIALS.some(([x]) => x === k)) },
     plan: [], idx: -1, r: null, used, stats, log: [], seq: 0,
   }
 }
 
 export const P = (s: State, id: string) => s.players.find((p) => p.id === id)!
 export const isAllIn = (amt: number, chips: number) => amt > 0 && amt >= chips * ALLIN_SHARE
-export const loanCost = (nth: number) => (nth === 0 ? 150 : 200)
 export const debt = (p: Player) => p.loans.reduce((a, b) => a + b, 0)
 export const worth = (p: Player) => p.chips - debt(p)
 /** Grobe Menge für den Fernseher: 1 wenig, 2 mittel, 3 viel – mehr erfährt niemand. */
-export const rough = (amt: number) => (amt <= 0 ? 0 : amt < 100 ? 1 : amt < 300 ? 2 : 3)
+export const rough = (amt: number, lvl = 1) => (amt <= 0 ? 0 : amt < 100 * lvl ? 1 : amt < 300 * lvl ? 2 : 3)
 
 // ---------- Antworten prüfen ----------
 
@@ -365,51 +425,57 @@ const shuffle = <T,>(a: T[], rng: Rng) => {
   return x
 }
 
+/** Züge für einzelne Leute. Alles andere spielt der ganze Tisch zusammen. */
+export const isTurn = (k: Kind) => k === 'normal' || k === 'duel' || k === 'blitz' || k === 'liste'
+/**
+ * Eine Runde ist entweder „reihum“ (jeder hat genau einen Zug, beim Duell zwei Leute zusammen)
+ * oder eine Gruppenrunde, in der alle gleichzeitig spielen. Runde 1 geht immer reihum, die letzte ist das Finale.
+ */
 export function makePlan(s: State, rng: Rng): PlanItem[] {
-  const ids = s.players.map((p) => p.id)
-  // Je mehr Leute, desto weniger Einzelrunden pro Kopf, sonst dauert der Abend zu lange
-  const n = Math.max(1, s.settings.length - (ids.length >= 7 ? 2 : ids.length >= 5 ? 1 : 0))
-  const mods = shuffle<Mod>(['blind', 'sturz', ...(ids.length > 2 ? (['insider'] as Mod[]) : []), 'blind', 'sturz'], rng)
-  const normals: PlanItem[] = []
-  for (let pass = 0; pass < n; pass++) {
-    const order = shuffle(ids, rng)
-    // Im ersten Durchgang höchstens eine Sonderregel, damit alle reinkommen
-    const hot = new Set(shuffle(order, rng).slice(0, pass === 0 ? 1 : Math.ceil(ids.length / 2)))
-    for (const id of order) normals.push({ kind: 'normal', mod: hot.has(id) ? mods[normals.length % mods.length] : 'none', who: [id] })
+  const ids = s.players.map((p) => p.id), n = ids.length, total = s.settings.length, body = total - 1
+  const on = SPECIALS.filter(([k, min]) => n >= min && !s.settings.off.includes(k)).map(([k]) => k)
+  const solo = on.filter(isTurn), rest = on.filter((k) => !isTurn(k) && k !== 'dumm')
+  const dumm = on.includes('dumm') ? (total >= 30 ? 2 : 1) : 0
+  // Je mehr Leute, desto länger dauert einmal reihum, also seltener
+  let circles = Math.max(2, Math.round(body * (n === 2 ? 0.6 : clamp(2.1 / (n + 1.3), 0.15, 0.5))))
+  if (!rest.length) circles = body - dumm
+  const at = new Set(Array.from({ length: circles }, (_, i) => Math.floor((i * body) / circles)))
+  const groups: Kind[] = []
+  while (groups.length < body - circles - dumm) {
+    const next = shuffle(rest, rng)
+    // Nie zweimal dasselbe hintereinander
+    if (next.length > 1 && next[0] === groups.at(-1)) next.push(next.shift()!)
+    groups.push(...next.slice(0, body - circles - dumm - groups.length))
   }
-  // Spezialrunden gleichmäßig dazwischen; erst wenn jede dran war, wiederholt sich eine
-  const kinds = SPECIALS.filter(([k, min]) => ids.length >= min && !s.settings.off.includes(k)).map(([k]) => k)
+  for (let i = 0; i < dumm; i++) groups.splice(Math.round(((i + 0.3 + rng() * 0.5) / dumm) * groups.length), 0, 'dumm')
+  const mods = shuffle<Mod>(['blind', 'sturz', ...(n > 2 ? (['insider'] as Mod[]) : []), 'blind', 'sturz'], rng)
+  let m = 0, deck: Kind[] = []
   // „Nenne fünf“ kommt öfter als die anderen
-  const lists = kinds.includes('liste') ? { 2: 2, 3: 3, 4: 4 }[s.settings.length] : 0
-  const rest = kinds.filter((k) => k !== 'liste')
-  const other = !rest.length ? 0 : { 2: 3, 3: 6, 4: 10 }[s.settings.length]
-  const count = lists + other
-  const specials: Kind[] = []
-  // „Der Dümmste fliegt“ gehört in jede Partie, sobald genug Leute da sind
-  if (other && rest.includes('dumm')) specials.push(...shuffle<Kind>(['dumm', ...shuffle(rest.filter((k) => k !== 'dumm'), rng).slice(0, other - 1)], rng))
-  while (specials.length < other) specials.push(...shuffle(rest, rng).slice(0, other - specials.length))
-  for (let i = 0; i < lists; i++) specials.splice(Math.round(((i + 0.5) * count) / lists), 0, 'liste')
-  let star: string[] = []
-  const next = () => (star.length ? star : (star = shuffle(ids, rng))).pop()!
+  const draw = () => (deck.length ? deck : (deck = shuffle([...solo, ...(solo.includes('liste') ? (['liste'] as Kind[]) : [])], rng))).pop()!
   const plan: PlanItem[] = []
-  let done = 0
-  normals.forEach((x, i) => {
-    plan.push(x)
-    for (; done < Math.round(((i + 1) / normals.length) * count); done++) {
-      const kind = specials[done]
-      const a = kind === 'duel' || kind === 'blitz' || kind === 'liste' ? next() : ''
-      let b = kind === 'duel' ? next() : ''
-      if (b && b === a) b = ids.find((i) => i !== a)!
-      plan.push({ kind, mod: 'none', who: kind === 'duel' ? [a, b] : kind === 'blitz' || kind === 'liste' ? [a] : kind === 'geier' || kind === 'auktion' ? [] : ids })
+  for (let k = 0; k < body; k++) {
+    if (!at.has(k)) {
+      const kind = groups.shift()!
+      plan.push({ kind, mod: 'none', who: kind === 'geier' || kind === 'auktion' ? [] : ids, n: k + 1 })
+      continue
     }
-  })
-  return plan
+    const left = shuffle(ids, rng), turns: PlanItem[] = []
+    if (k && solo.length) for (let i = 0; i < (n <= 4 ? 1 : n <= 7 ? 2 : 3); i++) {
+      const kind = draw()
+      turns.push({ kind, mod: 'none', who: left.splice(0, kind === 'duel' ? 2 : 1), n: k + 1 })
+    }
+    // In der ersten Runde höchstens eine Sonderregel, damit alle reinkommen
+    const hot = k ? Math.ceil(left.length / 2) : 1
+    left.forEach((id, i) => turns.push({ kind: 'normal', mod: i < hot ? mods[m++ % mods.length] : 'none', who: [id], n: k + 1 }))
+    plan.push(...shuffle(turns, rng))
+  }
+  return [...plan, { kind: 'finale', mod: 'none', who: [], n: total }]
 }
 
 /** Geschätzte Dauer der Partie in Minuten, auf 5 gerundet (mit Testspielern gemessen). */
 export function minutes(s: State): number {
   const n = s.players.length
-  const sum = makePlan(s, () => 0.5).reduce((a, x) => a + (x.kind === 'dumm' ? 6.5 : 1.15 + n * 0.05), 0) + (s.settings.length === 2 ? 2.5 : 4) * 1.3 + 3 + (s.settings.casino === false ? 0 : 3)
+  const sum = makePlan(s, () => 0.5).reduce((a, x) => a + (x.kind === 'dumm' ? 4 + n * 0.35 : 1.15 + n * 0.05), 0) + 5 + s.settings.length * 0.42 - 3 + (s.settings.casino === false ? 0 : 3)
   return Math.max(5, Math.round(sum / 5) * 5)
 }
 
@@ -440,7 +506,7 @@ function pick(s: State, rng: Rng, want: number[], fits: (q: Question) => boolean
 
 const SECS: Partial<Record<Phase, number>> = {
   title: 4.5, stake: 15, quote: 4.2, bet: 40, lift: 7, answer: 30, reveal: 8, payout: 7, double: 12,
-  buzz: 25, say: 15, judge: 12, vote: 25, voted: 5, lie: 50, bid: 30, sold: 5, blitz: 60, poll: 30, liste: 60,
+  kampf: 25, hiebe: BOX.ready + BOX.secs, ko: 8, elster: 8, raten: 25, ertappt: 9, uhu: 30, orakel: 10, razzia: 6.5, verhoer: 20, kaefig: 10, koffer: 18, auf: 9, hochzeit: 10, scheidung: 8, buzz: 25, say: 25, judge: 5, weiter: 15, vote: 20, voted: 5, lie: 50, bid: 30, sold: 5, blitz: 60, poll: 30, liste: 60,
   bank: 6.5, aim: 15, shot: 8, granate: 7, boom: 8, runde: 3.4, wahl: 15, halbzeit: 11, tresen: 18, zeche: 9,
   roulette: 45, kugel: 10, einsatz: 25, karten: 30, kasse: 9,
 }
@@ -461,7 +527,7 @@ const FITS: Partial<Record<Kind, (q: Question) => boolean>> = {
   don: (x) => x.opts?.length === 3,
   finale: (x) => x.opts?.length === 3,
 }
-const LEVEL: Partial<Record<Kind, number[]>> = { dumm: [1, 2], bluff: [2, 3], geier: [2, 3], kopfgeld: [2, 3], finale: [2], don: [2, 3], near: [1, 2, 3], blitz: [1, 2, 3] }
+const LEVEL: Partial<Record<Kind, number[]>> = { dumm: [1, 2], bluff: [2, 3], geier: [2, 3], kopfgeld: [2, 3], gericht: [1, 2], finale: [2], don: [2, 3], near: [1, 2, 3], blitz: [1, 2, 3] }
 /** Frage für „Wer von uns?“; benutzte stehen als negative Nummern in `used`. */
 function pickPrompt(s: State, rng: Rng): string {
   let free = PROMPTS.map((_, i) => i).filter((i) => !s.used.includes(-1 - i))
@@ -494,32 +560,62 @@ function go(s: State, phase: Phase, now: number, secs = SECS[phase]) {
 
 export function start(s: State, now: number, rng: Rng) {
   if (s.players.length < 2) return
-  s.players.forEach((p) => Object.assign(p, { chips: START_CHIPS, loans: [], bets: 0, hits: 0, answered: 0, right: 0, streak: 0 }))
-  Object.assign(s, { guest: undefined, hold: undefined, gun: undefined, lastShot: undefined, visits: [], heat: false, nade: undefined, bar: undefined, barred: [], casino: undefined, cards: [], endGame: false })
-  // Ein- oder zweimal, in einer kurzen Partie nur einmal
-  s.nades = [0.2 + rng() * 0.3, ...(s.settings.length > 2 && rng() < 0.6 ? [0.65 + rng() * 0.25] : [])]
+  s.players.forEach((p) => Object.assign(p, { chips: START_CHIPS, loans: [], bets: 0, hits: 0, answered: 0, right: 0, streak: 0, armed: undefined }))
+  Object.assign(s, { guest: undefined, hold: undefined, gun: undefined, lastShot: undefined, visits: [], heat: false, nade: undefined, koffer: undefined, dealt: [], ehe: undefined, wed: [], elster: undefined, uhu: undefined, razzia: undefined, jail: undefined, jailed: [], bar: undefined, barred: [], casino: undefined, cards: [], endGame: false, shown: 0, lvl: 1, kampf: undefined, fought: [] })
   s.log = []
-  s.slots = [
-    { kind: 'casino', at: 0.3 + rng() * 0.12 }, { kind: 'halb', at: 0.5 }, { kind: 'bar', at: 0.56 + rng() * 0.1 },
-    ...(s.settings.length > 2 ? [{ kind: 'bar' as const, at: 0.82 }] : []),
-  ]
+  s.cast = makeCast(s, rng)
+  s.slots = makeExtras(s, rng)
   s.games = shuffle<Game>(['roulette', 'blackjack'], rng)
-  s.plan = [...makePlan(s, rng), { kind: 'finale', mod: 'none', who: [] }]
+  s.plan = makePlan(s, rng)
   s.idx = -1
   nextRound(s, now, rng)
 }
 
+/** Die Besetzung: Nicht jeder tritt in jeder Partie auf. Wer letztes Mal gefehlt hat, ist eher dran. */
+export function makeCast(s: State, rng: Rng): Guest[] {
+  const x = s.settings, len = x.length, can = GUESTS.filter((k) => (k === 'kopfgeld' || k === 'don' || k === 'gericht' ? !x.off.includes(k) : x[k] !== false && (k !== 'hochzeit' || s.players.length > 2)))
+  const luck = new Map(can.map((k) => [k, rng() + (s.cast?.includes(k) ? 0.45 : 0)])), mix = [...can].sort((a, b) => luck.get(a)! - luck.get(b)!)
+  const visit = (k: Guest) => VISITS.includes(k as Kind), n = len <= 10 ? 4 : len <= 15 ? 5 : len <= 20 ? 6 : len <= 30 ? 7 : 8, v = mix.filter(visit).slice(0, len <= 15 ? 1 : 2)
+  return [...v, ...mix.filter((k) => !visit(k)).slice(0, n - v.length)]
+}
+/**
+ * Termine der Extras. Casino und Halbzeit sind fest, die Überraschungen der Besetzung kommen aus einem gemischten Beutel:
+ * Jede ist einmal dran, bevor sich eine wiederholt. Höchstens zweimal, in langen Partien dreimal.
+ */
+export function makeExtras(s: State, rng: Rng): NonNullable<State['slots']> {
+  const x = s.settings, cast = s.cast ?? GUESTS, all = (['nade', 'kampf', 'elster', 'uhu', 'razzia', 'koffer', 'hochzeit'] as const).filter((k) => cast.includes(k))
+  const count = { 10: 3, 15: 5, 20: 7, 30: 10 }[x.length] ?? 13, bars = { 10: 1, 15: 1, 20: 2, 30: 2 }[x.length] ?? 3
+  const bag: ExtraKind[] = []
+  while (all.length && bag.length < Math.min(count, all.length * (x.length <= 20 ? 2 : 3))) {
+    const next = shuffle<ExtraKind>(all, rng)
+    if (next.length > 1 && next[0] === bag.at(-1)) next.push(next.shift()!)
+    bag.push(...next)
+  }
+  bag.length = Math.min(bag.length, count)
+  // Diese drei passen nicht vor jede Runde. In kurzen Partien kommen sie früh, sonst fielen sie oft aus
+  const picky = (k: ExtraKind) => Number(k !== 'razzia' && k !== 'uhu' && k !== 'hochzeit')
+  if (x.length <= 15) bag.sort((a, b) => picky(a) - picky(b))
+  return [
+    ...(x.casino === false ? [] : [{ kind: 'casino' as const, at: 0.3 + rng() * 0.12 }]), { kind: 'halb', at: 0.5 },
+    ...(!cast.includes('bar') ? [] : Array.from({ length: bars }, (_, i) => ({ kind: 'bar' as const, at: 0.4 + ((i + rng() * 0.5) / bars) * 0.5 }))),
+    ...bag.map((kind, i) => ({ kind, at: 0.04 + ((i + rng() * 0.7) / bag.length) * 0.86 })),
+  ]
+}
+
 export const here = (s: State) => s.players.filter((p) => p.online).map((p) => p.id)
-/** Wer gegangen ist, hält den Tisch nicht auf: Seine Runden rutschen nach hinten, bis er wieder da ist. */
+/** Wer gegangen ist, hält den Tisch nicht auf: Sein Zug rutscht ans Ende der Runde und entfällt, wenn er dann noch fehlt. */
 function playable(s: State, it: PlanItem): boolean {
-  if (['normal', 'duel', 'blitz', 'liste', 'kopfgeld'].includes(it.kind)) return it.who.every((i) => P(s, i)?.online)
+  if (isTurn(it.kind) || isGuestSolo(it.kind)) return it.who.every((i) => P(s, i)?.online)
   return here(s).length >= (SPECIALS.find(([k]) => k === it.kind)?.[1] ?? 2)
 }
-/** Nachzügler setzen sich dazu und bekommen noch eine eigene Runde. */
+/** Nachzügler setzen sich dazu und sind ab jetzt in jeder Runde reihum einmal dran. */
 function seatWaiting(s: State, rng: Rng) {
   for (const p of s.waiting ?? []) {
     s.players.push(p)
-    if (s.plan[s.idx].kind !== 'finale') s.plan.splice(s.idx + 1 + Math.floor(rng() * Math.max(1, s.plan.length - s.idx - (s.plan.at(-1)?.kind === 'finale' ? 1 : 0))), 0, { kind: 'normal', mod: 'none', who: [p.id] })
+    for (const n of new Set(s.plan.slice(s.idx).filter((x) => isTurn(x.kind)).map((x) => x.n))) {
+      const at = s.plan.map((x, i) => (i >= s.idx && x.n === n ? i : -1)).filter((i) => i >= 0)
+      s.plan.splice(at[0] + Math.floor(rng() * (at.length + 1)), 0, { kind: 'normal', mod: 'none', who: [p.id], n })
+    }
   }
   s.waiting = []
 }
@@ -529,12 +625,13 @@ function nextRound(s: State, now: number, rng: Rng) {
   if (s.idx < s.plan.length) {
     seatWaiting(s, rng)
     // Sind fast alle weg, ist eher die Verbindung gestört: dann nichts umstellen
-    if (here(s).length >= 2) {
-      const k = s.plan.findIndex((it, i) => i >= s.idx && playable(s, it))
-      // Vor dem Finale fehlen nur noch Leute, die weg sind: ihre Runden entfallen
-      if (k > s.idx && s.plan[k].kind === 'finale') s.plan.splice(s.idx, k - s.idx)
-      else if (k < 0) s.plan.length = s.idx
-      else if (k > s.idx) s.plan.splice(s.idx, 0, ...s.plan.splice(k, 1))
+    while (here(s).length >= 2 && s.idx < s.plan.length && !playable(s, s.plan[s.idx])) {
+      const it = s.plan[s.idx], k = s.plan.findIndex((x, i) => i > s.idx && x.n === it.n && playable(s, x))
+      const on = it.who.filter((i) => P(s, i)?.online)
+      if (k > 0) s.plan.splice(s.idx, 0, ...s.plan.splice(k, 1))
+      else if (it.kind === 'duel' && on.length) s.plan[s.idx] = { ...it, kind: 'normal', who: on }
+      else if (!isTurn(it.kind) && !VISITS.includes(it.kind)) s.plan[s.idx] = { ...it, kind: 'all', who: [] }
+      else s.plan.splice(s.idx, 1)
     }
   }
   if (s.idx >= s.plan.length) {
@@ -543,6 +640,7 @@ function nextRound(s: State, now: number, rng: Rng) {
     if (any) return go(s, 'debts', now, 3 + 2.2 * s.players.filter((p) => p.loans.length).length)
     return finish(s, now)
   }
+  s.lvl = Math.max(1, Math.round((s.players.reduce((a, p) => a + Math.max(0, worth(p)), 0) / s.players.length / START_CHIPS) * 10) / 10)
   const it = s.plan[s.idx]
   if (it.kind === 'finale' && !s.endGame && s.settings.casino !== false) {
     s.idx--
@@ -560,14 +658,14 @@ function nextRound(s: State, now: number, rng: Rng) {
     kind: it.kind, mod: it.mod, who: everyone ? ids : it.who, teams: { A: mix.slice(0, half), B: mix.slice(half, half * 2) },
     q, quotes: {}, bets: {}, selfStake: null, typed: {}, ok: {}, insider: null, doubling: 0, doubled: false, overrides: [],
     step: 0, buzzed: null, locked: [], winner: null, score: { A: 0, B: 0 }, count: 1, turn: 0, wrong: [],
-    judged: {}, votes: {}, loser: null, lifeLost: [], pays: [],
+    votes: {}, loser: null, lifeLost: [], pays: [],
     list: [], lies: {}, nope: [], bids: {}, price: 0, polls: {}, ask: li >= 0 ? LISTS[li].q : it.kind === 'wer' ? pickPrompt(s, rng) : null, points: 0, last: null,
     li, found: [], miss: [],
   }
   s.r = r
   if (it.kind === 'finale') r.who = ranking(s).map((p) => p.id).filter((i) => ids.includes(i)).reverse()
   // Wer hinten liegt, sucht sich die Kategorie aus: aufholen durch Können
-  if (it.kind === 'normal' && s.idx > 1 && trails(s, it.who[0])) {
+  if (it.kind === 'normal' && it.n > 1 && trails(s, it.who[0])) {
     const c = QUESTIONS[q].c, d = QUESTIONS[q].d
     r.choice = [q, pick(s, rng, [d], (x) => noGuess(x) && x.c !== c)]
   }
@@ -591,7 +689,11 @@ function nextRound(s: State, now: number, rng: Rng) {
   }
   if (it.kind === 'kopfgeld') {
     r.quotes[it.who[0]] = quotesFor(s, it.who[0], QUESTIONS[q], 'none')
-    r.price = clamp(r5(P(s, it.who[0]).chips * 0.2), 100, 600)
+    r.price = bad(s, it.who[0], 'sheriff')
+  }
+  if (it.kind === 'gericht') {
+    r.quotes[it.who[0]] = quotesFor(s, it.who[0], QUESTIONS[q], 'none')
+    r.price = r5(debt(P(s, it.who[0])) / 2)
   }
   // Auf den Nächsten am Ziel: man selbst zählt nicht mit, darum gibt es einen Gegner weniger
   if (it.kind === 'near') for (const id of ids) r.quotes[id] = { yes: clamp(ids.length - 1, 2, 5), no: 0 }
@@ -600,14 +702,21 @@ function nextRound(s: State, now: number, rng: Rng) {
   if (it.kind === 'wer') for (const { id } of s.players) r.quotes[id] = { yes: Math.round(clamp(ids.length * 0.6, 2, 5) * 10) / 10, no: 0 }
   if (it.kind === 'team') r.quotes = { A: { yes: 2, no: 0 }, B: { yes: 2, no: 0 } }
   if (it.kind === 'dumm') {
-    // Viele Leute: weniger Fragerunden und nur ein Leben, sonst dauert allein diese Runde eine halbe Stunde
-    r.lives = ids.length > 4 ? 1 : s.settings.lives
-    r.passes = Math.min(s.settings.passes, Math.max(1, Math.floor(12 / ids.length)))
+    // Tims Vorgabe: bis vier Leute drei Leben, ab fünf nur zwei, sonst zieht es sich
+    r.lives = ids.length > 4 ? 2 : 3
     s.players.forEach((p) => (p.lives = r.lives!))
     for (const id of ids) r.quotes[id] = { yes: Math.max(2, ids.length - 1), no: 0 }
   }
   if (it.mod === 'insider') r.insider = shuffle(ids.filter((i) => !it.who.includes(i)), rng)[0]
+  // Nur eine neue Runde wird angesagt, nicht jeder Zug. Besuche gehören zu keiner Runde.
+  if (VISITS.includes(it.kind) || s.shown === it.n) return showTitle(s, now)
+  s.shown = it.n
   go(s, 'runde', now)
+}
+/** Welche Runde läuft, und wie viele Leute in ihr schon dran waren oder gerade dran sind (0 bei Gruppenrunden) */
+export function turnOf(s: State) {
+  const it = s.plan[s.idx], turns = it ? s.plan.filter((x) => x.n === it.n && isTurn(x.kind)) : []
+  return { n: it?.n ?? 1, of: s.settings.length, done: it && isTurn(it.kind) ? s.plan.slice(0, s.idx + 1).filter((x) => x.n === it.n && isTurn(x.kind)).flatMap((x) => x.who).length : 0, all: turns.flatMap((x) => x.who).length }
 }
 const showTitle = (s: State, now: number) => {
   const r = s.r!
@@ -623,7 +732,8 @@ const trails = (s: State, id: string) => {
 export function bettors(s: State): string[] {
   const r = s.r
   if (!r) return []
-  const ids = s.players.map((p) => p.id)
+  // Aus dem Käfig wettet keiner
+  const ids = s.players.map((p) => p.id).filter((i) => i !== s.jail?.pid)
   if (r.kind === 'don' || r.kind === 'finale') return []
   return isSolo(r.kind) || r.kind === 'duel' ? ids.filter((i) => !r.who.includes(i)) : ids
 }
@@ -631,12 +741,18 @@ export function bettors(s: State): string[] {
 export function answering(s: State): string[] {
   const r = s.r!
   if (r.kind === 'duel' || r.kind === 'team') return r.buzzed ? [r.buzzed] : []
+  if (r.kind === 'finale') return climbing(r)
   return r.kind === 'geier' ? s.players.map((p) => p.id) : r.who
 }
+/** Finale: wer noch auf der Leiter steht, und was der Einsatz je Stufe als Gewinn bringt (Auszahlung das 2-, 4- und 8-fache) */
+export const climbing = (r: Round) => r.who.filter((i) => r.out?.[i] === undefined && !r.fallen?.includes(i))
+export const STEPS = [0, 1, 3, 7]
+/** Mindesteinsatz im Finale: ein Fünftel */
+export const finaleMin = (chips: number) => (chips > 0 ? Math.min(chips, Math.max(10, r5(chips * 0.2))) : 0)
 /** Nur einer steht im Mittelpunkt */
-export const isSolo = (k: Kind) => k === 'normal' || k === 'geier' || k === 'auktion' || k === 'blitz' || k === 'liste' || k === 'kopfgeld'
+export const isSolo = (k: Kind) => k === 'normal' || k === 'geier' || k === 'auktion' || k === 'blitz' || k === 'liste' || isGuestSolo(k)
 /** Nach der Auflösung zählt genau eine Antwort */
-export const isSingle = (k: Kind) => k === 'normal' || k === 'auktion' || k === 'kopfgeld'
+export const isSingle = (k: Kind) => k === 'normal' || k === 'auktion' || isGuestSolo(k)
 /** Schutzgeld: Wann der Don beim i-ten Spieler abdrückt (Sekunden nach der Auflösung) */
 export const donAt = (i: number) => 3 + i * 2.2
 /** Reihenfolge, in der die Antworten aufgedeckt werden: der Spannendste zuletzt */
@@ -685,9 +801,13 @@ export function questionVisible(s: State): boolean {
   return s.phase !== 'vote' && s.phase !== 'voted' && !(r.kind === 'dumm' && s.phase === 'payout')
 }
 
-export const cardOf = (s: State): CardId => (s.nade ? 'granate' : s.casino ? s.casino.game : s.bar ? 'bar' : s.r!.kind)
+export const cardOf = (s: State): CardId => (s.nade ? 'granate' : s.casino ? s.casino.game : s.bar ? 'bar' : s.kampf ? 'kampf' : s.elster ? 'elster' : s.uhu?.open ? 'uhu' : s.razzia ? 'razzia' : s.koffer ? 'koffer' : s.ehe?.open ? 'hochzeit' : s.r!.kind)
+/** Läuft gerade ein Extra zwischen zwei Runden? */
+export const extraOf = (s: State) => !!(s.nade || s.casino || s.bar || s.kampf || s.elster || s.uhu?.open || s.razzia || s.koffer || s.ehe?.open)
+/** Diese Karten kommen nur beim ersten Mal */
+const ONCE: CardId[] = ['bar', 'kampf', 'elster', 'uhu', 'razzia', 'koffer', 'hochzeit']
 /** Kommt jetzt eine Erklärkarte? Die normale Wette wird nur einmal erklärt, Spezialrunden jedes Mal. */
-export const cardDue = (s: State) => s.settings.cards !== false && (cardOf(s) === 'bar' ? !s.cards?.includes('bar') : cardOf(s) !== 'normal' || (s.r!.mod === 'none' && !s.cards?.includes('normal')))
+export const cardDue = (s: State) => s.settings.cards !== false && (ONCE.includes(cardOf(s)) ? !s.cards?.includes(cardOf(s)) : cardOf(s) !== 'normal' || (s.r!.mod === 'none' && !s.cards?.includes('normal')))
 /** Beim ersten Mal in Ruhe lesen, danach nur zur Erinnerung. Haben alle „Verstanden“ gedrückt, geht es sofort weiter. */
 function showCard(s: State, now: number) {
   const id = cardOf(s), again = !!s.cards?.includes(id)
@@ -695,13 +815,19 @@ function showCard(s: State, now: number) {
   s.read = []
   go(s, 'karte', now, again ? 7 : 15)
 }
-function afterCard(s: State, now: number) {
+function afterCard(s: State, now: number, rng: Rng) {
   if (s.nade) return go(s, 'granate', now)
   if (s.casino) return go(s, s.casino.game === 'roulette' ? 'roulette' : 'einsatz', now)
   if (s.bar) return go(s, 'tresen', now)
-  afterTitle(s, now)
+  if (s.kampf) return go(s, 'kampf', now)
+  if (s.elster) return go(s, 'elster', now)
+  if (s.uhu?.open) return go(s, 'uhu', now)
+  if (s.razzia) return go(s, 'razzia', now)
+  if (s.koffer) return go(s, 'koffer', now)
+  if (s.ehe?.open) return go(s, 'hochzeit', now)
+  afterTitle(s, now, rng)
 }
-function afterTitle(s: State, now: number) {
+function afterTitle(s: State, now: number, rng: Rng) {
   const r = s.r!
   if (r.choice) return go(s, 'wahl', now)
   if (r.kind === 'finale') return go(s, 'bid', now)
@@ -711,7 +837,7 @@ function afterTitle(s: State, now: number) {
   if (r.kind === 'bluff') return go(s, 'lie', now)
   if (r.kind === 'auktion') return go(s, 'bid', now)
   if (r.kind === 'wer') return go(s, 'poll', now)
-  go(s, 'bet', now)
+  openBets(s, now, rng)
 }
 /** Bluff: Lügen einsammeln, gleiche zusammenlegen, mit Vorrat auffüllen, Wahrheit dazwischen. */
 function afterLie(s: State, now: number, rng: Rng) {
@@ -731,12 +857,20 @@ function afterLie(s: State, now: number, rng: Rng) {
   }
   r.list = shuffle(list, rng).map((x, i) => ({ id: 'o' + i, ...x }))
   for (const x of r.list) r.quotes[x.id] = { yes: 2.5, no: 0 }
-  go(s, 'bet', now, 50)
+  openBets(s, now, rng, 50)
 }
 /** Auktion: Das höchste Gebot bekommt die Frage, bei Gleichstand entscheidet das Los. */
 function afterBid(s: State, now: number, rng: Rng) {
   const r = s.r!
-  if (r.kind === 'finale') return go(s, 'answer', now)
+  if (r.kind === 'finale') {
+    r.out = {}
+    r.fallen = []
+    for (const id of r.who) {
+      r.bids[id] = Math.max(r.bids[id] ?? 0, finaleMin(P(s, id).chips))
+      if (!r.bids[id]) r.out[id] = 0
+    }
+    return climbing(r).length ? go(s, 'answer', now) : go(s, 'payout', now)
+  }
   const top = Math.max(0, ...Object.values(r.bids))
   if (!top) return go(s, 'payout', now, 5)
   const id = shuffle(Object.keys(r.bids).filter((i) => r.bids[i] === top), rng)[0]
@@ -748,6 +882,12 @@ function afterBid(s: State, now: number, rng: Rng) {
 /** Aufgedeckt wird nur, worauf jemand gesetzt hat, und am Ende die Wahrheit. */
 export const bluffOrder = (r: Round) => [...r.list.filter((x) => !x.ok && Object.values(r.bets).some((b) => b.on === x.id)), ...r.list.filter((x) => x.ok)]
 
+/** Darf niemand wetten (zu zweit, und einer sitzt im Käfig), entfällt das Wetten */
+function openBets(s: State, now: number, rng: Rng, secs?: number) {
+  const r = s.r!
+  if (bettors(s).length || (r.kind === 'normal' && r.mod === 'blind')) return go(s, 'bet', now, secs)
+  afterBet(s, now, rng)
+}
 function afterBet(s: State, now: number, rng: Rng) {
   const r = s.r!
   if (r.kind === 'normal') {
@@ -766,7 +906,8 @@ function afterBet(s: State, now: number, rng: Rng) {
   if (r.kind === 'wer') return go(s, 'reveal', now, 8)
   go(s, 'buzz', now)
 }
-const defaultStake = (s: State, id: string) => Math.min(SELF_MIN, Math.max(0, P(s, id).chips))
+/** Pflichteinsatz auf sich selbst: ein Zehntel, mindestens 100 */
+export const defaultStake = (s: State, id: string) => Math.min(Math.max(SELF_MIN, r5(P(s, id).chips * 0.1)), Math.max(0, P(s, id).chips))
 
 function log(s: State, id: string, ok: boolean) {
   const q = QUESTIONS[s.r!.q]
@@ -776,21 +917,22 @@ function log(s: State, id: string, ok: boolean) {
   s.log.push({ name: p.name, cat: q.c, d: q.d, ok, g: guess(q) })
 }
 
-function afterAnswer(s: State, now: number) {
+function afterAnswer(s: State, now: number, rng: Rng) {
   const r = s.r!
   const q = QUESTIONS[r.q]
   if (r.kind === 'all') {
     for (const id of r.who) r.ok[id] = solves(r.typed[id] ?? '', q)
-    return go(s, 'bet', now)
+    return openBets(s, now, rng)
   }
-  if (r.kind === 'near') return go(s, 'bet', now)
+  if (r.kind === 'near') return openBets(s, now, rng)
   if (r.kind === 'don') {
     for (const id of r.who) r.ok[id] = solves(r.typed[id] ?? '', q)
     return go(s, 'reveal', now, donAt(r.who.length) + 1.5)
   }
   if (r.kind === 'finale') {
-    for (const id of r.who) r.ok[id] = solves(r.typed[id] ?? '', q)
-    return go(s, 'reveal', now, 2.6 * (r.who.length + 1) + 2)
+    const up = climbing(r)
+    for (const id of up) r.ok[id] = solves(r.typed[id] ?? '', q)
+    return go(s, 'reveal', now, 2.6 * (up.length + 1) + 2)
   }
   if (r.kind === 'geier') {
     for (const p of s.players) r.ok[p.id] = solves(r.typed[p.id] ?? '', q)
@@ -829,6 +971,7 @@ function settleBet(s: State, pid: string, won: boolean, quoteV: number, label: s
   p.bets++
   if (won) p.hits++
   p.streak = won ? (p.streak ?? 0) + 1 : 0
+  if (p.streak >= STREAK) { p.streak = 0; p.armed ??= s.seq }
   if (!won && isAllIn(b.amt, p.chips)) s.heat = true
   pay(s, pid, won ? profit(b.amt, quoteV - 1, p.chips, blind) : -b.amt, label, won)
 }
@@ -853,7 +996,7 @@ function afterReveal(s: State, now: number, rng: Rng) {
       if (bet && !bet.pass) settleBet(s, b, (bet.side === 'yes') === ok, r.quotes[id][bet.side], bet.side === 'yes' ? 'weiß es' : 'weiß es nicht', r.mod === 'blind')
     }
     // Der Pflichteinsatz ist kein freiwilliges All-in
-    if (!ok && stake > SELF_MIN && isAllIn(stake, me.chips)) s.heat = true
+    if (!ok && stake > defaultStake(s, id) && isAllIn(stake, me.chips)) s.heat = true
     pay(s, id, gain, 'auf sich selbst', ok)
   } else if (r.kind === 'all') {
     for (const id of r.who) log(s, id, r.ok[id])
@@ -861,7 +1004,7 @@ function afterReveal(s: State, now: number, rng: Rng) {
       const bet = r.bets[id]
       if (bet && !bet.pass) settleBet(s, id, (bet.side === 'yes') === r.ok[bet.on], r.quotes[bet.on][bet.side], `${P(s, bet.on).name} weiß es${bet.side === 'yes' ? '' : ' nicht'}`, false)
     }
-    for (const id of r.who) if (r.ok[id]) pay(s, id, 100, 'selbst gewusst', true)
+    for (const id of r.who) if (r.ok[id]) pay(s, id, up(s, GOOD.all), 'selbst gewusst', true)
   } else if (r.kind === 'duel') {
     if (r.winner) {
       const w = r.winner
@@ -870,8 +1013,8 @@ function afterReveal(s: State, now: number, rng: Rng) {
         const bet = r.bets[id]
         if (bet && !bet.pass) settleBet(s, id, bet.on === w, r.quotes[w].yes, P(s, bet.on).name, false)
       }
-      pay(s, w, 200, 'Duell gewonnen', true)
-      pay(s, l, -Math.min(100, Math.max(0, P(s, l).chips)), 'Duell verloren', false)
+      pay(s, w, up(s, GOOD.duel), 'Duell gewonnen', true)
+      pay(s, l, -bad(s, l, 'duel'), 'Duell verloren', false)
     }
   } else if (r.kind === 'auktion' || r.kind === 'geier') {
     const id = r.who[0]
@@ -883,11 +1026,11 @@ function afterReveal(s: State, now: number, rng: Rng) {
     if (r.kind === 'auktion') {
       log(s, id, ok)
       if (!ok && isAllIn(r.price, P(s, id).chips)) s.heat = true
-      pay(s, id, ok ? PRIZE[QUESTIONS[r.q].d] : -r.price, ok ? 'Frage ersteigert und gewusst' : 'Gebot verloren', ok)
+      pay(s, id, ok ? up(s, PRIZE[QUESTIONS[r.q].d]) : -r.price, ok ? 'Frage ersteigert und gewusst' : 'Gebot verloren', ok)
     } else {
       for (const p of s.players) if (r.typed[p.id] !== undefined) log(s, p.id, r.ok[p.id])
       const knew = bettors(s).filter((i) => r.ok[i])
-      if (ok) pay(s, id, Math.max(100, r.price), 'Beute verteidigt', true)
+      if (ok) pay(s, id, Math.max(up(s, 100), r.price), 'Beute verteidigt', true)
       else if (knew.length && r.price) {
         pay(s, id, -r.price, 'Beute verloren', false)
         for (const i of knew) pay(s, i, Math.max(5, r5(r.price / knew.length)), 'Anteil an der Beute', true)
@@ -903,9 +1046,16 @@ function afterReveal(s: State, now: number, rng: Rng) {
       settleBet(s, b, (bet.side === 'yes') === ok, r.quotes[id][bet.side], bet.side === 'yes' ? 'weiß es' : 'weiß es nicht', false)
       if (!ok && bet.side === 'no') right.push(b)
     }
-    if (ok) pay(s, id, BOUNTY, 'Kopfgeld selbst kassiert', true)
-    else if (r.kind === 'kopfgeld') {
-      const loot = Math.min(r.price, Math.max(0, P(s, id).chips))
+    if (r.kind === 'gericht') {
+      const p = P(s, id), was = debt(p)
+      // Richtig streicht die Hälfte, falsch kostet ein Zehntel Gebühren. Chips fließen keine.
+      if (ok) p.loans = p.loans.map((x) => r5(x / 2))
+      else p.loans.push(Math.max(10, r5(was * 0.1)))
+      r.price = Math.abs(was - debt(p))
+      r.pays.push({ pid: id, delta: 0, text: ok ? `${r.price.toLocaleString('de-DE')} Schulden gestrichen` : `${r.price.toLocaleString('de-DE')} Schulden dazu`, ok })
+    } else if (ok) pay(s, id, up(s, BOUNTY), 'Kopfgeld selbst kassiert', true)
+    else {
+      const loot = r.price
       pay(s, id, -loot, 'vom Sheriff erwischt', false)
       if (loot) for (const i of right) pay(s, i, Math.max(5, r5(loot / right.length)), 'Anteil am Kopfgeld', true)
     }
@@ -915,18 +1065,28 @@ function afterReveal(s: State, now: number, rng: Rng) {
     for (const id of r.who) {
       log(s, id, r.ok[id])
       if (r.ok[id]) continue
-      const fee = Math.min(PROTECTION, Math.max(0, P(s, id).chips))
+      const fee = bad(s, id, 'don')
       pot += fee
       pay(s, id, -fee, 'Schutzgeld', false)
     }
     // Wussten es alle, zahlt der Don
-    for (const id of right) pay(s, id, pot ? Math.max(100, r5(pot / right.length)) : 100, pot ? 'Anteil am Schutzgeld' : 'Der Don zahlt', true)
+    for (const id of right) pay(s, id, pot ? Math.max(up(s, 100), r5(pot / right.length)) : up(s, GOOD.don), pot ? 'Anteil am Schutzgeld' : 'Der Don zahlt', true)
   } else if (r.kind === 'finale') {
-    for (const id of r.who) {
+    const q = QUESTIONS[r.q], was = climbing(r)
+    for (const id of was) {
       log(s, id, r.ok[id])
-      const amt = r.bids[id] ?? 0
-      if (amt) pay(s, id, r.ok[id] ? amt : -amt, r.ok[id] ? 'Finale gewonnen' : 'Finale verloren', r.ok[id])
+      if (!r.ok[id]) r.fallen!.push(id)
     }
+    const up = climbing(r)
+    if (r.count < 3 && up.length) {
+      // Das nächste Thema steht schon fest, damit man weiß, worauf man sich einlässt
+      const next = pick(s, rng, r.count === 1 ? [2] : [3], (x) => FITS.finale!(x) && x.c !== q.c)
+      r.go = {}
+      r.q = next
+      return go(s, 'weiter', now)
+    }
+    for (const id of up) r.out![id] = r.count
+    settleFinale(s)
   } else if (r.kind === 'near') {
     const won = closest(r, r.who)
     for (const id of bettors(s)) {
@@ -936,7 +1096,7 @@ function afterReveal(s: State, now: number, rng: Rng) {
       if (bet && !bet.pass && best.length) settleBet(s, id, best.includes(bet.on), r.quotes[bet.on].yes, `${P(s, bet.on).name} am nächsten`, false)
     }
     const exact = won.length > 0 && off(r, won[0]) === 0
-    for (const id of won) pay(s, id, r5((nearPot(r.who.length) * (exact ? 2 : 1)) / won.length), exact ? 'genau getroffen' : 'am nächsten dran', true)
+    for (const id of won) pay(s, id, r5((up(s, nearPot(r.who.length)) * (exact ? 2 : 1)) / won.length), exact ? 'genau getroffen' : 'am nächsten dran', true)
   } else if (r.kind === 'bluff') {
     for (const id of bettors(s)) {
       const bet = r.bets[id]
@@ -944,7 +1104,7 @@ function afterReveal(s: State, now: number, rng: Rng) {
     }
     for (const x of r.list) {
       const n = Object.values(r.bets).filter((b) => b.on === x.id).length
-      if (n) for (const id of x.by) pay(s, id, FOOLED * n, n === 1 ? 'einen reingelegt' : `${n} reingelegt`, true)
+      if (n) for (const id of x.by) pay(s, id, up(s, GOOD.fooled) * n, n === 1 ? 'einen reingelegt' : `${n} reingelegt`, true)
     }
   } else if (r.kind === 'blitz') {
     const hit = rangeOf(r.points)
@@ -952,7 +1112,7 @@ function afterReveal(s: State, now: number, rng: Rng) {
       const bet = r.bets[id]
       if (bet && !bet.pass) settleBet(s, id, bet.on === hit, r.quotes[bet.on].yes, `${RANGES[Number(bet.on[1])].text} Punkte`, false)
     }
-    if (r.points) pay(s, r.who[0], r.points * 50, r.points === 1 ? '1 Punkt geholt' : `${r.points} Punkte geholt`, true)
+    if (r.points) pay(s, r.who[0], r.points * up(s, GOOD.blitz), r.points === 1 ? '1 Punkt geholt' : `${r.points} Punkte geholt`, true)
   } else if (r.kind === 'liste') {
     const n = r.found.length
     const hit = 'n' + LIST_RANGES.findIndex((x) => n <= x.to)
@@ -960,14 +1120,14 @@ function afterReveal(s: State, now: number, rng: Rng) {
       const bet = r.bets[id]
       if (bet && !bet.pass) settleBet(s, id, bet.on === hit, r.quotes[bet.on].yes, `${betText(bet.on)} Treffer`, false)
     }
-    if (n) pay(s, r.who[0], n * LIST_PAY[LISTS[r.li].d] + (n >= LIST_NEED ? 200 : 0), n >= LIST_NEED ? 'alle fünf genannt' : `${n} von 5 genannt`, true)
+    if (n) pay(s, r.who[0], n * up(s, LIST_PAY[LISTS[r.li].d]) + (n >= LIST_NEED ? up(s, GOOD.five) : 0), n >= LIST_NEED ? 'alle fünf genannt' : `${n} von 5 genannt`, true)
   } else if (r.kind === 'wer') {
     const won = elected(s)
     for (const id of bettors(s)) {
       const bet = r.bets[id]
       if (bet && !bet.pass && won.length) settleBet(s, id, won.includes(bet.on), r.quotes[bet.on].yes, P(s, bet.on).name, false)
     }
-    for (const id of won) pay(s, id, 100, 'Schmerzensgeld', true)
+    for (const id of won) pay(s, id, up(s, GOOD.wer), 'Schmerzensgeld', true)
   } else if (r.kind === 'team') {
     const { A, B } = r.score
     const done = r.count >= 3 && A !== B
@@ -989,6 +1149,29 @@ function afterReveal(s: State, now: number, rng: Rng) {
   go(s, 'payout', now)
 }
 
+function settleFinale(s: State) {
+  const r = s.r!
+  for (const id of r.who) {
+    const amt = r.bids[id]
+    if (!amt) continue
+    if (r.fallen!.includes(id)) pay(s, id, -amt, 'von der Leiter gefallen', false)
+    else pay(s, id, amt * STEPS[r.out![id]], ['', 'nach Frage 1 ausgestiegen', 'nach Frage 2 ausgestiegen', 'alle drei gewusst'][r.out![id]], true)
+  }
+}
+/** Finale: Wer nicht „weiter“ gesagt hat, steigt mit seinem Gewinn aus. */
+function afterWeiter(s: State, now: number) {
+  const r = s.r!
+  for (const id of climbing(r)) if (!r.go![id]) r.out![id] = r.count
+  if (!climbing(r).length) {
+    r.pays = []
+    settleFinale(s)
+    return go(s, 'payout', now)
+  }
+  r.count++
+  Object.assign(r, { typed: {}, ok: {} })
+  go(s, 'answer', now)
+}
+
 function afterPayout(s: State, now: number, rng: Rng) {
   const r = s.r!
   const id = r.who[0]
@@ -1001,20 +1184,36 @@ function afterPayout(s: State, now: number, rng: Rng) {
 
 /** Zwischen zwei Runden passiert höchstens eine Sache: ein fester Termin, die Flinte oder ein Besuch. */
 function roundOver(s: State, now: number, rng: Rng) {
-  const left = s.plan.length - 1 - s.idx, at = (s.idx + 1) / s.plan.length
-  if (left > 1 && here(s).length >= 2) {
+  const cur = s.plan[s.idx], next = s.plan[s.idx + 1], at = cur.n / s.settings.length
+  // Die Runde ist um: Der Käfig geht wieder auf
+  if (s.jail && (!next || next.n > s.jail.n)) s.jail = undefined
+  if (s.uhu && cur.n === s.uhu.n && cur.kind === 'normal' && s.r) s.uhu.got[cur.who[0]] = !!s.r.ok[cur.who[0]]
+  if (s.uhu && (!next || next.n > s.uhu.n)) return fulfil(s, now)
+  if (s.ehe && (!next || next.n > s.ehe.n)) return divorce(s, now)
+  // Nach einem Besuch geht es gleich weiter, vor dem Finale kommt nur noch das Casino
+  if (next && next.kind !== 'finale' && !VISITS.includes(cur.kind) && here(s).length >= 2) {
+    // Nur die Flinte darf mitten in eine Runde platzen
+    const edge = next.n !== cur.n
     const due: { at: number; run: () => void }[] = []
-    if (s.settings.nade !== false && s.nades?.length && at >= s.nades[0]) due.push({ at: s.nades[0], run: () => {
-      s.nades!.shift()
-      s.nade = { at: shuffle(here(s), rng)[0], li: pickBomb(s, rng), used: [], last: null, secs: FUSE.from, votes: [], amt: 0 }
-      open(s, now, 'granate')
-    } })
-    for (const x of s.slots ?? []) {
-      if (at < x.at || (x.kind === 'casino' && s.settings.casino === false) || (x.kind === 'bar' && (s.settings.bar === false || !barCall(s, at)))) continue
+    if (edge) for (const x of s.slots ?? []) {
+      if (at < x.at || (x.kind === 'bar' && !barCall(s, at)) || !fitsNow(s, x.kind, next.n)) continue
       due.push({ at: x.at, run: () => {
         s.slots = s.slots!.filter((y) => y !== x)
         if (x.kind === 'halb') return go(s, 'halbzeit', now)
         if (x.kind === 'casino') return openCasino(s, now, rng)
+        if (x.kind === 'kampf') return ring(s, now, rng)
+        if (x.kind === 'elster') return sneak(s, now, rng)
+        if (x.kind === 'uhu') return foresee(s, now, next.n, rng)
+        if (x.kind === 'razzia') {
+          s.razzia = { q: pick(s, rng, [1, 2], (q) => q.opts?.length === 3), picks: {}, loser: null, amt: 0 }
+          return open(s, now, 'razzia')
+        }
+        if (x.kind === 'koffer') return smuggle(s, now, rng)
+        if (x.kind === 'hochzeit') return marry(s, now, next.n, rng)
+        if (x.kind === 'nade') {
+          s.nade = { at: shuffle(here(s), rng)[0], li: pickBomb(s, rng), used: [], last: null, secs: FUSE.from, votes: [], amt: 0 }
+          return open(s, now, 'granate')
+        }
         s.bar = { by: barCall(s, at)!, at: null, amt: 0 }
         open(s, now, 'tresen')
       } })
@@ -1022,17 +1221,27 @@ function roundOver(s: State, now: number, rng: Rng) {
     const first = due.sort((a, b) => a.at - b.at)[0]
     if (first) return first.run()
     if (s.settings.gun !== false && s.idx - (s.lastShot ?? -RELOAD) >= RELOAD) {
-      const by = [...s.players].filter((p) => p.online && (p.streak ?? 0) >= STREAK).sort((a, b) => b.streak! - a.streak!)[0]
+      const by = [...s.players].filter((p) => p.online && p.armed !== undefined).sort((a, b) => a.armed! - b.armed!)[0]
       if (by) {
-        by.streak = 0
+        by.armed = undefined
         s.lastShot = s.idx
         s.gun = { by: by.id, at: null, amt: 0 }
         return go(s, 'aim', now)
       }
     }
-    invite(s)
+    if (edge) invite(s)
   }
   nextRound(s, now, rng)
+}
+/** Wer in Runde `n` eine eigene Frage bekommt */
+const solos = (s: State, n: number) => s.plan.filter((x) => x.n === n && x.kind === 'normal' && P(s, x.who[0])?.online).map((x) => x.who[0])
+/** Passt das Extra vor Runde `n`? Sonst wartet es auf die nächste */
+function fitsNow(s: State, k: ExtraKind, n: number): boolean {
+  if (k === 'uhu') return solos(s, n).length >= 2
+  // Der Käfig sperrt fürs Wetten in einer Runde reihum, und jemand muss noch unbescholten sein
+  if (k === 'razzia') return s.plan.some((x) => x.n === n && isTurn(x.kind)) && here(s).some((i) => !s.jailed?.includes(i))
+  if (k === 'hochzeit') return here(s).length > 2 && s.plan.some((x) => x.n === n && isTurn(x.kind))
+  return true
 }
 /** Erst die Erklärkarte, dann das Extra */
 const open = (s: State, now: number, phase: Phase) => (cardDue(s) ? showCard(s, now) : go(s, phase, now))
@@ -1060,9 +1269,155 @@ function serve(s: State, now: number, at: string) {
   go(s, 'zeche', now)
 }
 
+// --- Boxkampf ---
+/** Wer noch nicht im Ring stand, ist zuerst dran */
+function ring(s: State, now: number, rng: Rng) {
+  const ids = shuffle(here(s), rng), n = (i: string) => (s.fought ?? []).filter((x) => x === i).length
+  const who = ids.sort((a, b) => n(a) - n(b)).slice(0, 2) as [string, string]
+  ;(s.fought ??= []).push(...who)
+  s.kampf = { who, bets: {}, free: here(s).filter((i) => !who.includes(i) && P(s, i).chips < TABLE_MIN), hits: [0, 0], win: 0, out: {} }
+  open(s, now, 'kampf')
+}
+export const fans = (s: State) => here(s).filter((i) => !s.kampf!.who.includes(i))
+function knockout(s: State, now: number, rng: Rng) {
+  const k = s.kampf!, [a, b] = k.hits
+  k.win = a === b ? (rng() < 0.5 ? 0 : 1) : a > b ? 0 : 1
+  let pot = 0
+  for (const [id, x] of Object.entries(k.bets)) {
+    const free = k.free.includes(id)
+    if (!free) pot += x.amt
+    k.out[id] = x.on === k.win ? x.amt : free ? 0 : -x.amt
+  }
+  k.out[k.who[k.win]] = Math.max(up(s, BOX.win), r5(pot * BOX.share))
+  settleOut(s, k.out)
+  go(s, 'ko', now)
+}
+const settleOut = (s: State, out: Record<string, number>) => Object.entries(out).forEach(([id, x]) => { P(s, id).chips += x })
+
+// --- Elster ---
+/** Komplett zufällig, nur zu holen muss es etwas geben */
+function sneak(s: State, now: number, rng: Rng) {
+  const rich = here(s).filter((i) => P(s, i).chips >= 100), at = shuffle(rich.length ? rich : here(s), rng)[0]
+  s.elster = { at, amt: bad(s, at, 'beute'), picks: {}, out: {} }
+  open(s, now, 'elster')
+}
+/** Je mehr Verdächtige, desto mehr bringt der richtige Tipp */
+export const tipPay = (s: State) => up(s, Math.min(500, 100 * (s.players.filter((p) => p.online).length - 1)))
+function caught(s: State, now: number) {
+  const e = s.elster!
+  for (const [id, x] of Object.entries(e.picks)) e.out[id] = x === e.at ? tipPay(s) : -bad(s, id, 'elster')
+  settleOut(s, e.out)
+  P(s, e.at).chips -= e.amt
+  go(s, 'ertappt', now)
+}
+/** Solange die Elster im Raum ist, sieht niemand, wie viele Chips jemand hat, auch nicht die eigenen */
+export const hidden = (s: State) => s.phase === 'elster' || s.phase === 'raten' || (s.phase === 'karte' && !!s.elster)
+
+// --- Uhu ---
+/** Drei konkrete Visionen: leicht, mittel, schwer. Jeder sucht sich eine aus. */
+function foresee(s: State, now: number, n: number, rng: Rng) {
+  const own = shuffle(solos(s, n), rng), m = own.length, [a, b] = own
+  const order = ranking(s).filter((p) => p.online).map((p) => p.id), climber = order[order.length > 2 && rng() < 0.5 ? 2 : 1], rich = shuffle(here(s), rng)[0]
+  const o = (k: Omen['k'], lv: number, x: Partial<Omen> = {}): Omen => ({ k, a: '', b: '', x: 0, m, gain: up(s, GOOD.uhu[lv]), ...x })
+  const pickOne = (l: Omen[]) => shuffle(l, rng)[0]
+  const see = [
+    pickOne([o('patzt', 0, { a }), o('patzt', 0, { a }), o('plus', 0, { a: rich, x: up(s, 200) })]),
+    pickOne([o('beide', 1, { a, b }), ...(here(s).length > 2 ? [o('patzen', 1, { a, b })] : []), ...(m > 3 ? [o('mind', 1, { x: Math.ceil(m * 0.75) })] : [])]),
+    pickOne([o('fuehrt', 2, { a: climber }), ...(m > 2 ? [o('alle', 2)] : [])]),
+  ]
+  // Wer eine Vision durch absichtlich falsches Antworten wahr machen könnte, darf sie nicht wählen
+  const block: Record<string, number[]> = {}
+  see.forEach((x, i) => {
+    const no = x.k === 'patzt' ? [x.a] : x.k === 'patzen' ? [x.a, x.b] : x.k === 'fuehrt' ? order.slice(0, order.indexOf(x.a)) : []
+    for (const id of no) (block[id] ??= []).push(i)
+  })
+  // Jedem muss etwas bleiben
+  if (Object.values(block).some((l) => l.length > 2)) {
+    see[1] = o('beide', 1, { a, b })
+    for (const l of Object.values(block)) if (l.includes(1)) l.splice(l.indexOf(1), 1)
+  }
+  s.uhu = { see, n, open: true, block, picks: {}, base: Object.fromEntries(s.players.map((p) => [p.id, worth(p)])), got: {}, ok: [], out: {} }
+  open(s, now, 'uhu')
+}
+export function omenText(s: State, o: Omen): string {
+  const a = P(s, o.a)?.name, b = P(s, o.b)?.name
+  return {
+    patzt: `${a} beantwortet die eigene Frage falsch`, plus: `${a} gewinnt in dieser Runde mindestens ${o.x.toLocaleString('de-DE')} Chips`,
+    beide: `${a} und ${b} beantworten beide ihre Frage richtig`, patzen: `${a} und ${b} verhauen beide ihre Frage`,
+    mind: `Mindestens ${o.x} von ${o.m} beantworten ihre Frage richtig`, alle: `Alle ${o.m} beantworten ihre Frage richtig`, fuehrt: `${a} führt nach dieser Runde`,
+  }[o.k]
+}
+function fulfil(s: State, now: number) {
+  const u = s.uhu!, w = (id: string) => worth(P(s, id)), g = u.got, yes = Object.values(g).filter(Boolean).length, no = Object.values(g).length - yes
+  // Ist jemand gegangen, bevor er dran war, bleibt die Vision offen und kostet nichts
+  const both = (o: Omen, want: boolean) => (g[o.a] === !want || g[o.b] === !want ? false : g[o.a] === undefined || g[o.b] === undefined ? null : true)
+  const least = (x: number, m: number) => (yes >= x ? true : m - no < x ? false : null)
+  u.ok = u.see.map((o) => ({
+    patzt: () => (g[o.a] === undefined ? null : !g[o.a]), plus: () => w(o.a) - (u.base[o.a] ?? w(o.a)) >= o.x,
+    beide: () => both(o, true), patzen: () => both(o, false), mind: () => least(o.x, o.m), alle: () => least(o.m, o.m),
+    fuehrt: () => ranking(s)[0].id === o.a,
+  })[o.k]())
+  u.open = true
+  for (const [id, i] of Object.entries(u.picks)) u.out[id] = u.ok[i] === null ? 0 : u.ok[i] ? u.see[i].gain : -bad(s, id, 'uhu')
+  settleOut(s, u.out)
+  go(s, 'orakel', now)
+}
+
+// --- Razzia ---
+/** Wer falsch liegt, ist verdächtig. Von denen sitzt der Langsamste, außer er saß heute schon. Wissen es alle, zieht die Polizei ab. */
+export const suspects = (s: State) => here(s).filter((i) => !solves(s.razzia!.picks[i]?.text ?? '', QUESTIONS[s.razzia!.q]))
+function arrest(s: State, now: number, rng: Rng) {
+  const z = s.razzia!, late = (i: string) => z.picks[i]?.ms ?? 1e6
+  z.loser = shuffle(suspects(s).filter((i) => !s.jailed?.includes(i)), rng).sort((a, b) => late(b) - late(a))[0] ?? null
+  if (z.loser) {
+    z.amt = bad(s, z.loser, 'razzia')
+    P(s, z.loser).chips -= z.amt
+    ;(s.jailed ??= []).push(z.loser)
+    s.jail = { pid: z.loser, n: s.plan[s.idx + 1]?.n ?? s.settings.length }
+  }
+  go(s, 'kaefig', now)
+}
+
+// --- Schwarzmarkt ---
+/** Der Kuckuck bietet jemandem einen Koffer an, der heute noch keinen hatte. Geld oder Bombe, genau 50 zu 50. */
+function smuggle(s: State, now: number, rng: Rng) {
+  const fresh = here(s).filter((i) => !s.dealt?.includes(i)), at = shuffle(fresh.length ? fresh : here(s), rng)[0]
+  ;(s.dealt ??= []).push(at)
+  s.koffer = { at, money: rng() < 0.5, win: Math.max(up(s, GOOD.koffer), neat(Math.max(0, P(s, at).chips) * 0.3)), lose: bad(s, at, 'koffer'), take: null }
+  open(s, now, 'koffer')
+}
+function unlock(s: State, now: number, yes: boolean) {
+  const k = s.koffer!
+  k.take = yes
+  if (yes) P(s, k.at).chips += k.money ? k.win : -k.lose
+  go(s, 'auf', now)
+}
+
+// --- Hochzeit ---
+function marry(s: State, now: number, n: number, rng: Rng) {
+  const c = (i: string) => (s.wed ?? []).filter((x) => x === i).length
+  const who = shuffle(here(s), rng).sort((a, b) => c(a) - c(b)).slice(0, 2) as [string, string]
+  ;(s.wed ??= []).push(...who)
+  s.ehe = { who, n, base: [worth(P(s, who[0])), worth(P(s, who[1]))], open: true, plus: [0, 0], amt: 0 }
+  open(s, now, 'hochzeit')
+}
+/** Was beide in der Runde gewonnen oder verloren haben, wird geteilt */
+function divorce(s: State, now: number) {
+  const e = s.ehe!
+  e.plus = e.who.map((i, k) => worth(P(s, i)) - e.base[k]) as [number, number]
+  e.amt = r5((e.plus[0] - e.plus[1]) / 2)
+  P(s, e.who[0]).chips -= e.amt
+  P(s, e.who[1]).chips += e.amt
+  e.open = true
+  go(s, 'scheidung', now)
+}
+
 // --- Casino ---
 /** Höchstens die Hälfte der Chips: Das Casino soll Spaß machen, aber nicht den Abend entscheiden. */
 export const tableMax = (s: State, id: string) => Math.max(TABLE_MIN, r5(P(s, id).chips / 2))
+export const tableMin = (s: State, id: string) => Math.max(TABLE_MIN, r5(P(s, id).chips * 0.1))
+/** Auf eine einzelne Zahl: 2 Prozent der Chips, mindestens 20 */
+export const numberMax = (s: State, id: string) => Math.max(NUMBER_MAX, r5(P(s, id).chips * 0.02))
 function openCasino(s: State, now: number, rng: Rng) {
   const game = s.games?.shift() ?? (rng() < 0.5 ? 'roulette' : 'blackjack')
   s.casino = {
@@ -1075,14 +1430,14 @@ const totalOf = (b: Record<string, number> | undefined) => Object.values(b ?? {}
 function spin(s: State, now: number, rng: Rng) {
   const c = s.casino!
   // Mitmachen ist Pflicht: Wer nichts gelegt hat, spielt den Mindesteinsatz auf Rot oder Schwarz
-  for (const id of here(s)) if (!totalOf(c.bets[id])) c.bets[id] = { [rng() < 0.5 ? 'red' : 'black']: TABLE_MIN }
+  for (const id of here(s)) if (!totalOf(c.bets[id])) c.bets[id] = { [rng() < 0.5 ? 'red' : 'black']: tableMin(s, id) }
   c.n = Math.floor(rng() * 37)
   for (const [id, b] of Object.entries(c.bets)) c.out[id] = spinResult(b, c.n)
   go(s, 'kugel', now)
 }
 function deal(s: State, now: number) {
   const c = s.casino!
-  for (const id of here(s)) if (!totalOf(c.bets[id])) c.bets[id] = { bj: TABLE_MIN }
+  for (const id of here(s)) if (!totalOf(c.bets[id])) c.bets[id] = { bj: tableMin(s, id) }
   c.ready = []
   for (const id of Object.keys(c.bets)) {
     c.hands[id] = [c.deck.pop()!, c.deck.pop()!]
@@ -1117,11 +1472,11 @@ function play(s: State, pid: string, m: Msg, now: number, rng: Rng): boolean {
     const bets: Record<string, number> = {}
     for (const [f, x] of Object.entries(m.bets ?? {})) {
       const amt = Math.floor(Number(x))
-      if (!(amt > 0) || (s.phase === 'einsatz' ? f !== 'bj' : !Object.hasOwn(FIELDS, f)) || (/^n\d/.test(f) && amt > NUMBER_MAX)) return false
+      if (!(amt > 0) || (s.phase === 'einsatz' ? f !== 'bj' : !Object.hasOwn(FIELDS, f)) || (/^n\d/.test(f) && amt > numberMax(s, pid))) return false
       bets[f] = amt
     }
     const sum = totalOf(bets)
-    if (sum < TABLE_MIN || sum > tableMax(s, pid)) return false
+    if (sum < tableMin(s, pid) || sum > tableMax(s, pid)) return false
     c.bets[pid] = bets
     c.ready.push(pid)
     if (here(s).every((i) => c.ready.includes(i))) advance(s, now, rng)
@@ -1180,25 +1535,28 @@ function named(s: State, now: number, rng: Rng) {
 }
 /** Sheriff oder Don: kommt, wer einen Anlass hat und am seltensten da war. */
 function invite(s: State) {
-  const past = (s.visits ??= []), max = s.settings.length === 2 ? 1 : 2
+  const past = (s.visits ??= []), max = s.settings.length <= 10 ? 1 : s.settings.length <= 20 ? 2 : 3
   // Nicht als letzte Runde und nie zwei Besuche dicht hintereinander
   if (s.idx >= s.plan.length - 1 || s.idx - (past.at(-1)?.at ?? -1) < VISIT_GAP || here(s).length < 2) return
-  const can = (k: Kind) => !s.settings.off.includes(k) && past.filter((x) => x.kind === k).length < max
+  const can = (k: Kind) => !s.settings.off.includes(k) && (!s.cast || s.cast.includes(k as Guest)) && past.filter((x) => x.kind === k).length < max
   const times = (k: Kind) => past.filter((x) => x.kind === k).length
   const [top, second] = ranking(s).filter((p) => p.online)
+  const owes = here(s).map((i) => P(s, i)).filter((p) => debt(p) > 0).sort((a, b) => debt(b) - debt(a))[0]
   const why: Partial<Record<Kind, boolean>> = {
     // Nie zweimal denselben jagen, sonst bekommt einer den ganzen Abend Prügel
     kopfgeld: !!second && !past.some((x) => x.kind === 'kopfgeld' && (x.who === top.id || s.idx + 1 - x.at < sheriffGap(s.players.length))) && worth(top) >= START_CHIPS * 1.5 && worth(top) >= worth(second) * LEAD,
+    gericht: !!owes && !past.some((x) => x.kind === 'gericht' && x.who === owes.id),
     don: s.heat || (!times('don') && s.idx > s.plan.length * 0.6),
   }
   const kind = VISITS.filter((k) => why[k] && can(k)).sort((a, b) => times(a) - times(b))[0]
   if (!kind) return
   if (kind === 'don') s.heat = false
-  past.push({ kind, at: s.idx + 1, who: kind === 'kopfgeld' ? top.id : undefined })
-  s.plan.splice(s.idx + 1, 0, { kind, mod: 'none', who: kind === 'don' ? [] : [top.id] })
+  const who = kind === 'don' ? [] : [kind === 'gericht' ? owes.id : top.id]
+  past.push({ kind, at: s.idx + 1, who: who[0] })
+  s.plan.splice(s.idx + 1, 0, { kind, mod: 'none', who, n: s.plan[s.idx].n })
 }
 function fire(s: State, now: number, at: string) {
-  s.gun = { by: s.gun!.by, at, amt: Math.min(LOOT, Math.max(0, P(s, at).chips)) }
+  s.gun = { by: s.gun!.by, at, amt: bad(s, at, 'gun') }
   go(s, 'shot', now)
 }
 
@@ -1210,28 +1568,31 @@ export const dummTurn = (s: State) => s.r!.who[s.r!.turn % s.r!.who.length]
 function afterJudge(s: State, now: number, rng: Rng) {
   const r = s.r!
   const id = dummTurn(s)
-  const votes = Object.values(r.judged)
-  const yes = votes.filter(Boolean).length
-  const ok = yes * 2 >= votes.length
+  const ok = !!r.ok[id]
   log(s, id, ok)
-  if (!ok) r.wrong.push({ pid: id, q: QUESTIONS[r.q].q, a: QUESTIONS[r.q].a[0] })
+  if (!ok) r.wrong.push({ pid: id, q: QUESTIONS[r.q].q, a: QUESTIONS[r.q].a[0], said: r.typed[id] || '' })
   r.turn++
-  r.judged = {}
+  r.overrides = []
   const n = r.who.length
   const passDone = r.turn % n === 0
-  // Nach den vollen Fragerunden wird abgestimmt; war alles richtig, geht es reihum weiter
-  if (passDone && r.turn >= n * (r.passes ?? s.settings.passes) && r.wrong.length) {
+  // War jeder einmal dran, wird abgestimmt; war alles richtig, geht es reihum weiter
+  if (passDone && r.wrong.length) {
     const cand = [...new Set(r.wrong.map((w) => w.pid))]
     if (cand.length === 1) return loseLife(s, now, cand[0])
     r.votes = {}
     return go(s, 'vote', now)
   }
   // Notbremse: Nach sehr vielen fehlerfreien Runden fliegt eben keiner, Einsätze gehen zurück
-  if (passDone && r.turn >= n * 12) {
+  if (passDone && r.turn >= n * 8) {
     r.pays = []
     return go(s, 'payout', now)
   }
+  askDumm(s, now, rng)
+}
+function askDumm(s: State, now: number, rng: Rng) {
+  const r = s.r!
   r.q = pick(s, rng, LEVEL.dumm!, FITS.dumm)
+  Object.assign(r, { typed: {}, ok: {} })
   go(s, 'say', now)
 }
 function afterVote(s: State, now: number, rng: Rng) {
@@ -1252,17 +1613,19 @@ function afterVoted(s: State, now: number, rng: Rng) {
   const r = s.r!
   const id = r.loser!
   if (P(s, id).lives > 0) {
-    Object.assign(r, { turn: 0, passes: 1, wrong: [], votes: {}, judged: {}, loser: null })
-    r.q = pick(s, rng, LEVEL.dumm!, FITS.dumm)
-    return go(s, 'say', now)
+    Object.assign(r, { turn: 0, wrong: [], votes: {}, loser: null })
+    return askDumm(s, now, rng)
   }
   r.pays = []
   for (const b of bettors(s)) {
     const bet = r.bets[b]
     if (bet && !bet.pass) settleBet(s, b, bet.on === id, r.quotes[bet.on].yes, `${P(s, bet.on).name} fliegt`, false)
   }
-  for (const id of r.who) if (!r.lifeLost.includes(id)) pay(s, id, 150, 'kein Leben verloren', true)
-  pay(s, id, -Math.min(200, Math.max(0, P(s, id).chips)), 'geflogen', false)
+  // Der Rausgeflogene zahlt, die anderen teilen sich das Geld und bekommen eine Prämie
+  const fine = bad(s, id, 'dumm'), rest = r.who.filter((i) => i !== id)
+  pay(s, id, -fine, 'geflogen', false)
+  for (const i of rest) pay(s, i, up(s, GOOD.stay) + r5(fine / rest.length), 'überlebt', true)
+  for (const i of rest) if (!r.lifeLost.includes(i)) pay(s, i, up(s, GOOD.clean), 'kein Leben verloren', true)
   go(s, 'payout', now, 9)
 }
 
@@ -1275,7 +1638,7 @@ function finish(s: State, now: number) {
   go(s, 'final', now)
 }
 /** Am Ende stehen alle, die noch da sind, vor denen, die gegangen sind. */
-export const ranking = (s: State) => [...s.players].sort((a, b) => (s.phase === 'final' ? Number(b.online) - Number(a.online) : 0) || b.chips - a.chips || b.hits - a.hits)
+export const ranking = (s: State) => [...s.players].sort((a, b) => (s.phase === 'final' ? Number(b.online) - Number(a.online) : 0) || (s.phase === 'final' ? b.chips - a.chips : worth(b) - worth(a)) || b.hits - a.hits)
 
 /** Zeit abgelaufen oder „Weiter“ gedrückt. */
 export function advance(s: State, now: number, rng: Rng) {
@@ -1299,20 +1662,20 @@ export function advance(s: State, now: number, rng: Rng) {
     case 'kasse':
       s.casino = undefined
       return nextRound(s, now, rng)
-    case 'title': return cardDue(s) ? showCard(s, now) : afterTitle(s, now)
-    case 'karte': return afterCard(s, now)
+    case 'title': return cardDue(s) ? showCard(s, now) : afterTitle(s, now, rng)
+    case 'karte': return afterCard(s, now, rng)
     case 'stake':
       s.r!.selfStake ??= defaultStake(s, s.r!.who[0])
       return go(s, 'quote', now)
-    case 'quote': return go(s, 'bet', now)
+    case 'quote': return openBets(s, now, rng)
     case 'bet': return go(s, 'lift', now)
     case 'lift': return afterBet(s, now, rng)
-    case 'answer': return afterAnswer(s, now)
+    case 'answer': return afterAnswer(s, now, rng)
     case 'reveal': {
       const r = s.r!, id = r.who[0]
       if (r.kind !== 'kopfgeld' || r.ok[id]) return afterReveal(s, now, rng)
       // Erst knallt es, dann wird abgerechnet
-      s.gun = { by: SHERIFF, at: id, amt: Math.min(r.price, Math.max(0, P(s, id).chips)) }
+      s.gun = { by: SHERIFF, at: id, amt: r.price }
       return go(s, 'shot', now, 9)
     }
     case 'payout': return afterPayout(s, now, rng)
@@ -1333,9 +1696,11 @@ export function advance(s: State, now: number, rng: Rng) {
     case 'granate':
       return go(s, 'heiss', now, s.nade!.secs)
     case 'heiss': {
-      const p = P(s, s.nade!.at)
-      s.nade!.amt = Math.min(NADE, Math.max(0, p.chips))
-      p.chips -= s.nade!.amt
+      // Wer hochgeht, zahlt, und die anderen teilen sich das Geld
+      const g = s.nade!, rest = here(s).filter((i) => i !== g.at)
+      g.amt = bad(s, g.at, 'nade')
+      P(s, g.at).chips -= g.amt
+      for (const i of rest) P(s, i).chips += r5(g.amt / rest.length)
       return go(s, 'boom', now)
     }
     case 'boom':
@@ -1349,15 +1714,37 @@ export function advance(s: State, now: number, rng: Rng) {
       return
     }
     case 'buzz': return buzzWon(s, now, null)
-    case 'say': return go(s, 'judge', now)
+    case 'say':
+      s.r!.ok[dummTurn(s)] = solves(s.r!.typed[dummTurn(s)] ?? '', QUESTIONS[s.r!.q])
+      return go(s, 'judge', now)
+    case 'weiter': return afterWeiter(s, now)
+    case 'kampf': return go(s, 'hiebe', now)
+    case 'hiebe': return knockout(s, now, rng)
+    case 'elster': return go(s, 'raten', now)
+    case 'raten': return caught(s, now)
+    case 'uhu':
+      s.uhu!.open = false
+      return nextRound(s, now, rng)
+    case 'razzia': return go(s, 'verhoer', now)
+    case 'verhoer': return arrest(s, now, rng)
+    // Wer sich nicht traut, lehnt ab
+    case 'koffer': return unlock(s, now, false)
+    case 'hochzeit':
+      s.ehe!.open = false
+      return nextRound(s, now, rng)
+    case 'ko': case 'ertappt': case 'orakel': case 'kaefig': case 'auf': case 'scheidung':
+      if (s.phase === 'orakel') s.uhu = undefined
+      if (s.phase === 'scheidung') s.ehe = undefined
+      s.kampf = s.elster = s.razzia = s.koffer = undefined
+      return nextRound(s, now, rng)
     case 'judge': return afterJudge(s, now, rng)
     case 'vote': return afterVote(s, now, rng)
     case 'voted': return afterVoted(s, now, rng)
     case 'debts': return finish(s, now)
     case 'lie': return afterLie(s, now, rng)
     case 'bid': return afterBid(s, now, rng)
-    case 'sold': return go(s, 'bet', now)
-    case 'poll': return go(s, 'bet', now)
+    case 'sold': return openBets(s, now, rng)
+    case 'poll': return openBets(s, now, rng)
     case 'blitz': return go(s, 'reveal', now, 6)
     case 'liste': return go(s, 'reveal', now, 12)
   }
@@ -1400,7 +1787,7 @@ export function join(s: State, id: string, name: string, photo: string): string 
     return back.id
   }
   if (table.length >= MAX_PLAYERS) return null
-  const color = Array.from({ length: MAX_PLAYERS }, (_, i) => i).find((c) => !table.some((p) => p.color === c))!
+  const color = FIGS.find((c) => !table.some((p) => p.color === c))!
   ;(s.phase === 'lobby' ? s.players : (s.waiting ??= [])).push({ id, name, photo, color, online: true, chips: START_CHIPS, loans: [], lives: 0, bets: 0, hits: 0, answered: 0, right: 0 })
   return id
 }
@@ -1411,8 +1798,8 @@ export function act(s: State, pid: string, m: Msg, now: number, rng: Rng): boole
   const me = s.players.find((p) => p.id === pid)
   if (me && m.t === 'look' && s.phase === 'lobby') {
     // nächste freie Figur
-    for (let i = 1; i < MAX_PLAYERS; i++) {
-      const c = (me.color + (m.dir === -1 ? -i : i) + MAX_PLAYERS) % MAX_PLAYERS
+    for (let i = 1; i < FIGS.length; i++) {
+      const c = FIGS[(FIGS.indexOf(me.color) + (m.dir === -1 ? -i : i) + FIGS.length) % FIGS.length]
       if (s.players.some((p) => p.color === c)) continue
       me.color = c
       return true
@@ -1423,12 +1810,59 @@ export function act(s: State, pid: string, m: Msg, now: number, rng: Rng): boole
     if (m.t === 'read') {
       if (s.phase !== 'karte' || !s.read || s.read.includes(pid)) return false
       s.read.push(pid)
-      if (here(s).every((i) => s.read!.includes(i))) afterCard(s, now)
+      if (here(s).every((i) => s.read!.includes(i))) afterCard(s, now, rng)
       return true
     }
     if (m.t === 'bar') {
       if (s.phase !== 'tresen' || s.bar!.by !== pid || !barTargets(s).includes(m.pid)) return false
       serve(s, now, m.pid)
+      return true
+    }
+    if (m.t === 'kampf') {
+      const k = s.kampf, amt = Math.floor(Number(m.amt))
+      if (s.phase !== 'kampf' || !k || k.bets[pid] || k.who.includes(pid) || (m.on !== 0 && m.on !== 1)) return false
+      if (k.free.includes(pid)) k.bets[pid] = { on: m.on, amt: TABLE_MIN }
+      else if (amt >= TABLE_MIN && amt <= tableMax(s, pid)) k.bets[pid] = { on: m.on, amt }
+      else return false
+      if (fans(s).every((i) => k.bets[i])) s.until = Math.min(s.until ?? now, now + 2500)
+      return true
+    }
+    if (m.t === 'hau') {
+      const k = s.kampf, i = k ? k.who.indexOf(pid) : -1
+      if (s.phase !== 'hiebe' || i < 0) return false
+      // Das Handy schickt seinen Zählerstand. Schneller als ein Mensch tippt, zählt nicht.
+      const past = (s.total - ((s.until ?? now) - now)) / 1000 - BOX.ready
+      if (past <= 0) return false
+      const n = clamp(Math.floor(Number(m.n) || 0), k!.hits[i], Math.ceil(past * BOX.rate))
+      if (n <= k!.hits[i]) return false
+      k!.hits[i] = n
+      return true
+    }
+    if (m.t === 'dieb') {
+      const e = s.elster
+      if (s.phase !== 'raten' || !e || e.picks[pid] || !here(s).includes(m.pid)) return false
+      e.picks[pid] = m.pid
+      if (here(s).every((i) => e.picks[i])) advance(s, now, rng)
+      return true
+    }
+    if (m.t === 'omen') {
+      const u = s.uhu
+      if (s.phase !== 'uhu' || !u || u.picks[pid] !== undefined || !u.see[m.n] || u.block[pid]?.includes(m.n)) return false
+      u.picks[pid] = m.n
+      if (here(s).every((i) => u.picks[i] !== undefined)) s.until = Math.min(s.until ?? now, now + 2500)
+      return true
+    }
+    if (m.t === 'verhoer') {
+      const z = s.razzia
+      if (s.phase !== 'verhoer' || !z || z.picks[pid]) return false
+      // Das Handy misst selbst, damit eine langsame Verbindung niemanden verhaftet
+      z.picks[pid] = { text: String(m.text).slice(0, 80), ms: clamp(Math.round(Number(m.ms) || 0), 200, 30000) }
+      if (here(s).every((i) => z.picks[i])) s.until = Math.min(s.until ?? now, now + 900)
+      return true
+    }
+    if (m.t === 'koffer') {
+      if (s.phase !== 'koffer' || s.koffer?.at !== pid) return false
+      unlock(s, now, !!m.yes)
       return true
     }
     if (m.t === 'table' || m.t === 'hit' || m.t === 'stand') return play(s, pid, m, now, rng)
@@ -1439,9 +1873,12 @@ export function act(s: State, pid: string, m: Msg, now: number, rng: Rng): boole
   const selfOpen = r.kind === 'normal' && r.selfStake === null && (s.phase === 'stake' || (s.phase === 'bet' && r.mod === 'blind'))
   switch (m.t) {
     case 'loan':
-      if (me.chips >= LOAN_LIMIT || r.bets[pid] || r.bids[pid] !== undefined || !['lie', 'bid', 'poll', 'title', 'stake', 'quote', 'bet', 'answer', 'double'].includes(s.phase)) return false
-      me.loans.push(loanCost(me.loans.length))
-      me.chips += LOAN
+      if (me.chips >= loanLimit(s) || r.bets[pid] || r.bids[pid] !== undefined || !['lie', 'bid', 'poll', 'title', 'stake', 'quote', 'bet', 'answer', 'double'].includes(s.phase)) return false
+      {
+        const x = loanOffer(s, me, !!m.big)
+        me.loans.push(x.back)
+        me.chips += x.amt
+      }
       s.heat = true
       // Beim Wetten und Bieten bringt der Bankvogel das Geld persönlich
       if (['bet', 'stake', 'bid'].includes(s.phase)) {
@@ -1490,8 +1927,8 @@ export function act(s: State, pid: string, m: Msg, now: number, rng: Rng): boole
     }
     case 'bid': {
       const amt = Math.floor(Number(m.amt))
-      if (s.phase !== 'bid' || r.bids[pid] !== undefined || !(amt >= 0) || amt > Math.max(0, me.chips)) return false
-      r.bids[pid] = amt < 10 ? 0 : amt
+      if (s.phase !== 'bid' || r.bids[pid] !== undefined || !(amt >= 0) || amt > Math.max(0, me.chips) || (r.kind === 'finale' && amt < finaleMin(me.chips))) return false
+      r.bids[pid] = amt < 10 && r.kind !== 'finale' ? 0 : amt
       if (online(s, s.players.map((p) => p.id)).every((i) => r.bids[i] !== undefined)) advance(s, now, rng)
       return true
     }
@@ -1534,6 +1971,13 @@ export function act(s: State, pid: string, m: Msg, now: number, rng: Rng): boole
         r.q = pick(s, rng, LEVEL.blitz!, FITS.blitz)
         return true
       }
+      if (s.phase === 'say') {
+        const text = String(m.text).trim().slice(0, 60)
+        if (dummTurn(s) !== pid || !text) return false
+        r.typed[pid] = text
+        advance(s, now, rng)
+        return true
+      }
       if (s.phase !== 'answer' || r.typed[pid] !== undefined) return false
       if (!answering(s).includes(pid)) return false
       r.typed[pid] = String(m.text).trim().slice(0, 60)
@@ -1547,17 +1991,11 @@ export function act(s: State, pid: string, m: Msg, now: number, rng: Rng): boole
       go(s, 'answer', now, 15)
       return true
     }
-    case 'said':
-      if (s.phase !== 'say' || dummTurn(s) !== pid) return false
-      advance(s, now, rng)
+    case 'weiter':
+      if (s.phase !== 'weiter' || !climbing(r).includes(pid) || r.go![pid] !== undefined) return false
+      r.go![pid] = !!m.yes
+      if (online(s, climbing(r)).every((i) => r.go![i] !== undefined)) advance(s, now, rng)
       return true
-    case 'judge': {
-      const judges = s.players.map((p) => p.id).filter((i) => i !== dummTurn(s))
-      if (s.phase !== 'judge' || !judges.includes(pid)) return false
-      r.judged[pid] = !!m.ok
-      if (online(s, judges).every((i) => r.judged[i] !== undefined)) advance(s, now, rng)
-      return true
-    }
     case 'vote':
       if (s.phase !== 'vote' || m.pid === pid || !r.wrong.some((w) => w.pid === m.pid)) return false
       r.votes[pid] = m.pid
@@ -1592,6 +2030,14 @@ export function act(s: State, pid: string, m: Msg, now: number, rng: Rng): boole
         if (r.overrides.length * 2 > online(s, s.players.map((p) => p.id)).filter((i) => i !== r.who[0]).length) acceptMiss(s, now, rng)
         return true
       }
+      if (s.phase === 'judge') {
+        // Beim Dümmsten kann man nur helfen: Das kostet die anderen ihre Wette, also mogelt hier keiner
+        const id = dummTurn(s)
+        if (pid === id || r.ok[id] || r.typed[id] === undefined || r.overrides.includes(pid)) return false
+        r.overrides.push(pid)
+        if (r.overrides.length * 2 > here(s).filter((i) => i !== id).length) flip(s, id, now)
+        return true
+      }
       // Tippfehler-Einspruch: Mehrheit der anderen dreht das Urteil um
       if (s.phase !== 'reveal' || !isSingle(r.kind) || r.who[0] === pid || r.overrides.includes(pid)) return false
       r.overrides.push(pid)
@@ -1624,6 +2070,12 @@ export function acceptMiss(s: State, now: number, rng: Rng) {
 /** Urteil umdrehen (Tippfehler, strittige Schreibweise). */
 export function flip(s: State, id: string, now: number) {
   const r = s.r
+  if (s.phase === 'judge' && r?.kind === 'dumm' && id === dummTurn(s)) {
+    r.ok[id] = !r.ok[id]
+    r.overrides = []
+    s.until = now + 3500
+    return
+  }
   if (s.phase !== 'reveal' || !r || !(id in r.ok) || (!isSingle(r.kind) && r.kind !== 'all' && r.kind !== 'geier')) return
   r.ok[id] = !r.ok[id]
   r.overrides = []
@@ -1638,14 +2090,29 @@ export interface View {
   waits: boolean
   /** Zu wem der Bankvogel gerade kommt */
   guest: string | null
-  gun: { by: string; at: string | null; amt: number } | null
+  gun: State['gun'] | null
+  jail: string | null
+  /** Alle Kontostände sind verdeckt */
+  dark: boolean
   card: { id: CardId; read: boolean; n: number } | null
   nade: { at: string; next: string; amt: number; what: string; n: number; last: { by: string; text: string; ok: boolean; dup?: boolean } | null; voted: boolean } | null
   streak: number
+  armed: boolean
+  /** Siehe `up`: So viel mal größer sind die festen Beträge gerade */
+  lvl: number
+  /** Zwei Kreditangebote, sobald man zu wenig Chips hat */
+  loan: { small: { amt: number; back: number }; big: { amt: number; back: number } } | null
   /** Kategorien, unter denen der Letzte wählen darf */
   choices: string[] | null
   bar: { by: string; at: string | null; amt: number; targets: string[] } | null
-  casino: { game: Game; mine: Record<string, number> | null; ready: string[]; free: boolean; max: number; hand: number[] | null; bank: number[]; n: number; out: number | null } | null
+  casino: { game: Game; mine: Record<string, number> | null; ready: string[]; free: boolean; min: number; max: number; one: number; hand: number[] | null; bank: number[]; n: number; out: number | null } | null
+  kampf: { who: [string, string]; mine: { on: 0 | 1; amt: number } | null; hits: [number, number]; win: 0 | 1 | null; out: number | null; min: number; max: number; free: boolean } | null
+  elster: { mine: string | null; at: string | null; amt: number; out: number | null; gain: number; picks: string[] } | null
+  uhu: { see: { text: string; gain: number; no: boolean; ok: boolean | null }[]; mine: number | null; out: number | null; cost: number } | null
+  razzia: { q: string | null; opts: string[]; mine: string | null; right: string | null; loser: string | null; amt: number } | null
+  koffer: { at: string; win: number; lose: number; take: boolean | null; money: boolean | null } | null
+  /** Verheiratet: gilt die ganze Runde, `plus` und `amt` gibt es erst bei der Scheidung */
+  ehe: { who: [string, string]; plus: [number, number]; amt: number } | null
   full: boolean
   phase: Phase
   left: number | null
@@ -1653,6 +2120,7 @@ export interface View {
   players: { id: string; name: string; color: number; photo: string; online: boolean; chips: number; lives: number; debt: number; loans: number }[]
   round: number
   rounds: number
+  step: number
   r: null | {
     kind: Kind; mod: Mod; who: string[]; teams: Round['teams']; cat: string; d: number
     q: string | null; solution: string | null; opts: string[] | null; tol: number | null
@@ -1661,10 +2129,11 @@ export interface View {
     insider: null | { pid: string; bet: Bet | null }[]
     buzzed: string | null; locked: string[]; score: Round['score']
     ok: boolean | null; overrides: number; overrode: boolean
-    turn: string | null; judged: boolean | null; wrong: Wrong[]; myVote: string | null; loser: string | null
+    turn: string | null; said: { text: string; ok: boolean } | null; wrong: Wrong[]; myVote: string | null; loser: string | null
     pays: Pay[]; don: { at: number; ok: boolean } | null; doubleWin: number; seq: number
     count: number; list: { id: string; text: string; mine: boolean }[]; lied: string | null; nope: boolean
     found: string[]; miss: string[]
+    selfMin: number; up: string[]; stage: number; went: boolean | null; fell: boolean; left: number | null
     myBid: number | null; price: number; prize: number; points: number; last: Round['last']; polled: string | null
   }
 }
@@ -1675,22 +2144,30 @@ export function viewFor(s: State, pid: string | null, now: number): View {
   if (s.phase === 'bank' && s.hold) s = { ...s, phase: s.hold.phase }
   const r = s.r
   const q = r ? QUESTIONS[r.q] : null
-  const c = s.casino
+  const c = s.casino, dark = hidden(s)
   const open = s.phase === 'reveal' || s.phase === 'payout' || s.phase === 'judge'
   return {
-    you: s.players.some((p) => p.id === pid) ? pid : null, waits: !!s.waiting?.some((p) => p.id === pid), guest, gun: s.gun ?? null, nade: s.nade ? { at: s.nade.at, next: nextHand(s), amt: s.nade.amt, what: bombOf(s).q, n: s.nade.used.length, last: s.nade.last, voted: !!pid && s.nade.votes.includes(pid) } : null, card: s.phase === 'karte' ? { id: cardOf(s), read: !!pid && !!s.read?.includes(pid), n: s.read?.length ?? 0 } : null, streak: self?.streak ?? 0,
+    you: s.players.some((p) => p.id === pid) ? pid : null, waits: !!s.waiting?.some((p) => p.id === pid), guest, gun: s.gun ?? null, nade: s.nade ? { at: s.nade.at, next: nextHand(s), amt: s.nade.amt, what: bombOf(s).q, n: s.nade.used.length, last: s.nade.last, voted: !!pid && s.nade.votes.includes(pid) } : null, card: s.phase === 'karte' ? { id: cardOf(s), read: !!pid && !!s.read?.includes(pid), n: s.read?.length ?? 0 } : null, streak: self?.streak ?? 0, armed: self?.armed !== undefined, lvl: s.lvl ?? 1,
+    loan: self && !dark && self.chips < loanLimit(s) ? { small: loanOffer(s, self, false), big: loanOffer(s, self, true) } : null,
     choices: s.phase === 'wahl' ? r!.choice!.map((i) => CATS[QUESTIONS[i].c]) : null,
     bar: s.bar && ['tresen', 'zeche'].includes(s.phase) ? { ...s.bar, targets: barTargets(s) } : null,
     casino: c && self ? {
-      game: c.game, mine: c.bets[self.id] ?? null, ready: c.ready, free: c.free.includes(self.id), max: tableMax(s, self.id), hand: c.hands[self.id] ?? null,
+      game: c.game, mine: c.bets[self.id] ?? null, ready: c.ready, free: c.free.includes(self.id), min: tableMin(s, self.id), max: tableMax(s, self.id), one: numberMax(s, self.id), hand: c.hands[self.id] ?? null,
       // Bis die Bank dran ist, liegt nur ihre erste Karte offen. Zahl und Ergebnis verrät zuerst der Fernseher.
       bank: s.phase === 'karten' ? c.bank.slice(0, 1) : s.phase === 'kasse' ? c.bank : [], n: s.phase === 'kasse' ? c.n : -1, out: s.phase === 'kasse' ? (c.out[self.id] ?? null) : null,
     } : null,
+    jail: s.jail?.pid ?? null, dark,
+    kampf: s.kampf && s.phase !== 'karte' ? { who: s.kampf.who, mine: pid ? (s.kampf.bets[pid] ?? null) : null, hits: s.kampf.hits, win: s.phase === 'ko' ? s.kampf.win : null, out: s.phase === 'ko' && pid ? (s.kampf.out[pid] ?? null) : null, min: TABLE_MIN, max: self ? tableMax(s, self.id) : 0, free: !!pid && s.kampf.free.includes(pid) } : null,
+    elster: s.elster && s.phase !== 'karte' ? { mine: pid ? (s.elster.picks[pid] ?? null) : null, at: s.phase === 'ertappt' ? s.elster.at : null, amt: s.phase === 'ertappt' ? s.elster.amt : 0, out: s.phase === 'ertappt' && pid ? (s.elster.out[pid] ?? null) : null, gain: tipPay(s), picks: here(s) } : null,
+    uhu: s.uhu?.open && s.phase !== 'karte' ? { see: s.uhu.see.map((o, i) => ({ text: omenText(s, o), gain: o.gain, no: !!pid && !!s.uhu!.block[pid]?.includes(i), ok: s.phase === 'orakel' ? s.uhu!.ok[i] : null })), mine: pid ? (s.uhu.picks[pid] ?? null) : null, out: s.phase === 'orakel' && pid ? (s.uhu.out[pid] ?? null) : null, cost: self ? bad(s, self.id, 'uhu') : 0 } : null,
+    razzia: s.razzia && s.phase !== 'karte' ? { q: s.phase === 'razzia' ? null : QUESTIONS[s.razzia.q].q, opts: s.phase === 'razzia' ? [] : options(QUESTIONS[s.razzia.q])!, mine: pid ? (s.razzia.picks[pid]?.text ?? null) : null, right: s.phase === 'kaefig' ? solution(QUESTIONS[s.razzia.q]) : null, loser: s.razzia.loser, amt: s.razzia.amt } : null,
+    koffer: s.koffer && s.phase !== 'karte' ? { ...s.koffer, money: s.phase === 'auf' ? s.koffer.money : null } : null,
+    ehe: s.ehe && !(s.phase === 'karte' && s.ehe.open) ? { who: s.ehe.who, plus: s.ehe.plus, amt: s.ehe.amt } : null,
     full: s.players.length >= MAX_PLAYERS, phase: s.phase,
     left: s.pausedLeft ?? (s.until === null ? null : Math.max(0, s.until - now)),
     paused: s.pausedLeft !== null,
-    players: s.players.map((p) => ({ id: p.id, name: p.name, color: p.color, photo: '', online: p.online, chips: p.chips, lives: p.lives, debt: debt(p), loans: p.loans.length })),
-    round: s.idx + 1, rounds: s.plan.length,
+    players: s.players.map((p) => ({ id: p.id, name: p.name, color: p.color, photo: '', online: p.online, chips: dark ? 0 : p.chips, lives: p.lives, debt: debt(p), loans: p.loans.length })),
+    round: turnOf(s).n, rounds: s.settings.length, step: s.idx,
     r: !r || !q ? null : {
       kind: r.kind, mod: r.mod, who: r.who, teams: r.teams,
       cat: r.li >= 0 ? CATS[LISTS[r.li].c] : r.ask ? 'Wer von uns?' : CATS[q.c], d: r.li >= 0 ? LISTS[r.li].d : q.d,
@@ -1705,7 +2182,9 @@ export function viewFor(s: State, pid: string | null, now: number): View {
       ok: open && isSingle(r.kind) && r.who.length ? (r.ok[r.who[0]] ?? null) : null,
       overrides: r.overrides.length, overrode: !!pid && r.overrides.includes(pid),
       turn: r.kind === 'dumm' ? dummTurn(s) : null,
-      judged: pid ? (r.judged[pid] ?? null) : null,
+      said: r.kind === 'dumm' && s.phase === 'judge' ? { text: r.typed[dummTurn(s)] ?? '', ok: r.ok[dummTurn(s)] } : null,
+      selfMin: pid && r.who[0] === pid && self ? defaultStake(s, pid) : 0, up: r.kind === 'finale' ? climbing(r) : [], stage: r.count,
+      went: pid ? (r.go?.[pid] ?? null) : null, fell: !!pid && !!r.fallen?.includes(pid), left: pid ? (r.out?.[pid] ?? null) : null,
       wrong: s.phase === 'vote' ? r.wrong : [], myVote: pid ? (r.votes[pid] ?? null) : null, loser: r.loser,
       pays: s.phase === 'payout' ? r.pays : [],
       don: s.phase === 'reveal' && r.kind === 'don' && pid && r.who.includes(pid) ? { at: donAt(r.who.indexOf(pid)), ok: r.ok[pid] } : null,
@@ -1713,7 +2192,7 @@ export function viewFor(s: State, pid: string | null, now: number): View {
       count: r.count, list: r.list.map((x) => ({ id: x.id, text: x.text, mine: !!pid && x.by.includes(pid) })),
       lied: pid ? (r.lies[pid] ?? null) : null, nope: !!pid && r.nope.includes(pid),
       found: r.found, miss: r.miss,
-      myBid: pid ? (r.bids[pid] ?? null) : null, price: s.phase === 'bid' ? 0 : r.price, prize: PRIZE[q.d],
+      myBid: pid ? (r.bids[pid] ?? null) : null, price: s.phase === 'bid' ? 0 : r.price, prize: up(s, PRIZE[q.d]),
       points: r.points, last: r.last, polled: pid ? (r.polls[pid] ?? null) : null,
     },
   }

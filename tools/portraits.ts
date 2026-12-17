@@ -16,10 +16,10 @@ export function portrait(kind: number) {
   const f = new Figure(kind)
   s.add(f.root)
   f.look.set(0.25, 1.5, 4)
-  const tall = kind === 5
+  const tall = kind === 5 || kind === 15
   for (let i = 0; i < 160; i++) f.update(1 / 60, i / 60)
   if (kind === 4) { f.set('cheer'); for (let i = 0; i < 60; i++) f.update(1 / 60, 3 + i / 60) }
-  cam.position.set(0.75, tall ? 1.5 : 1.42, kind === 4 ? 5 : kind === 8 ? 4 : tall ? 3.9 : 3.5)
+  cam.position.set(0.75, tall ? 1.5 : 1.42, kind === 4 ? 5 : kind === 8 || kind === 18 || kind === 21 || kind >= 22 ? 4.1 : tall ? 3.9 : 3.5)
   cam.lookAt(0.02, kind === 4 ? 1.2 : tall ? 1.28 : 1.2, 0)
   r.render(s, cam)
   const url = r.domElement.toDataURL('image/webp', 0.9)

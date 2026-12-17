@@ -5,7 +5,8 @@ const { chromium } = createRequire(process.env.HOME + '/sound-clash/')('@playwri
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu'] })
 const p = await b.newPage()
 await p.goto('http://localhost:5185/?join=XXXX&net=local')
-for (let i = 0; i < 10; i++) {
+const only = process.argv.slice(2).map(Number)
+for (const i of only.length ? only : Array.from({ length: 28 }, (_, i) => i)) {
   const url = await p.evaluate(async (k) => (await import('/tools/portraits.ts')).portrait(k), i)
   writeFileSync(new URL(`../src/birds/${i}.webp`, import.meta.url), Buffer.from(url.split(',')[1], 'base64'))
 }

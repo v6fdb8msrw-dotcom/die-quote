@@ -20,7 +20,10 @@ export const chipGeo = (() => {
   }
   return g
 })()
-export const chipMats = COLORS.map((color) => {
+const made: Record<number, T.Material> = {}
+/** Erst zeichnen, wenn die Figur am Tisch sitzt: Jede Chipfarbe ist eine eigene Textur */
+export const chipMat = (kind: number) => (made[kind] ??= draw(COLORS[kind]))
+const draw = (color: string) => {
   const map = canvasTex(512, 640, (g) => {
     g.fillStyle = color
     g.fillRect(0, 0, 512, 640)
@@ -37,4 +40,4 @@ export const chipMats = COLORS.map((color) => {
     g.beginPath(); g.moveTo(-9, 10); g.quadraticCurveTo(0, 70, 26, 104); g.lineTo(38, 94); g.quadraticCurveTo(14, 60, 10, 10); g.fill()
   })
   return std({ map, roughness: 0.38 })
-})
+}

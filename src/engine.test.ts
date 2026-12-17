@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findBomb, acceptMiss, act, advance, ranking, rangeOf, SPECIALS, type Kind, check, solves, debt, flip, join, loanCost, mergeStats, newState, P, profit, quotesFor, start, tick, viewFor, worth, type State } from './engine'
+import { GUESTS, findBomb, acceptMiss, act, advance, ranking, rangeOf, SPECIALS, BAD, BOUNTY, cut, isTurn, LENGTHS, scaled, type Kind, check, solves, debt, flip, join, mergeStats, newState, P, profit, quotesFor, start, tick, viewFor, worth, type State } from './engine'
 import { beat, handValue, spinResult } from './casino'
 import { BOMBS } from './begriffe'
 import { botStep } from './bots'
@@ -131,14 +131,21 @@ describe('Wetten', () => {
 })
 
 describe('Kredit und Quoten', () => {
-  it('kostet 150, danach 200', () => {
-    expect([loanCost(0), loanCost(1), loanCost(2)]).toEqual([150, 200, 200])
+  it('gleicht das Minus aus, legt Geld drauf und kostet Zinsen', () => {
     const [s, rng] = normal()
-    const p = s.players[0]
+    const [p, q] = s.players
     expect(act(s, p.id, { t: 'loan' }, 0, rng)).toBe(false)
     p.chips = 0
     act(s, p.id, { t: 'loan' }, 0, rng)
-    expect([p.chips, debt(p)]).toEqual([100, 150])
+    expect([p.chips, debt(p)]).toEqual([300, 375])
+    q.chips = -200
+    expect(viewFor(s, q.id, 0).loan).toEqual({ small: { amt: 500, back: 625 }, big: { amt: 1000, back: 1500 } })
+    act(s, q.id, { t: 'loan', big: true }, 0, rng)
+    expect([q.chips, worth(q)]).toEqual([800, -700])
+  })
+  it('Strafen wachsen mit dem Reichtum und drücken Arme ins Minus', () => {
+    expect([cut(20000, ...BAD.gun), cut(1000, ...BAD.gun), cut(40, ...BAD.gun), cut(-50, ...BAD.don)]).toEqual([3000, 150, 100, 150])
+    expect([scaled(150, 1), scaled(150, 8)]).toEqual([150, 1200])
   })
   it('Quoten ändern sich erst nach dem Abend', () => {
     const [s] = normal()
@@ -188,7 +195,7 @@ describe('Spezialrunden', () => {
     act(s, 'p3', { t: 'bet', on: lie.id, side: 'yes', amt: 100 }, 0, rng)
     act(s, 'p2', { t: 'pass' }, 0, rng)
     until(s, rng, 'payout')
-    expect(['p0', 'p1', 'p2', 'p3'].map((i) => got(s, i))).toEqual([350, -100, 200, -100])
+    expect(['p0', 'p1', 'p2', 'p3'].map((i) => got(s, i))).toEqual([450, -100, 300, -100])
   })
   it('Pleitegeier: der Führende verliert seine Beute nur an die, die es wissen', () => {
     for (const ok of [true, false]) {
@@ -232,8 +239,8 @@ describe('Spezialrunden', () => {
       expect(s.phase).toBe('bet')
       act(s, 'p0', { t: 'bet', on: 'p1', side: 'yes', amt: 100 }, 0, rng)
       until(s, rng, 'payout')
-      expect(got(s, 'p0')).toBe(200 + (mine ? 400 : 0))
-      expect(got(s, 'p1')).toBe(mine ? 0 : 200)
+      expect(got(s, 'p0')).toBe(200 + (mine ? 800 : 0))
+      expect(got(s, 'p1')).toBe(mine ? 0 : 400)
     }
   })
   it('60 Sekunden: zählt Punkte, Fehler kosten, Doppeltipp zählt nicht', () => {
@@ -251,7 +258,7 @@ describe('Spezialrunden', () => {
     expect(act(s, id, { t: 'answer', text: QUESTIONS[s.r!.q].a[0], n: s.r!.count - 1 }, 0, rng)).toBe(false)
     expect(s.r!.points).toBe(3)
     until(s, rng, 'payout')
-    expect([got(s, id), got(s, o)]).toEqual([150, 130])
+    expect([got(s, id), got(s, o)]).toEqual([225, 130])
     expect([0, 2, 3, 8, 9, 40].map(rangeOf)).toEqual(['b0', 'b0', 'b1', 'b2', 'b3', 'b3'])
   })
   it('Nenne fünf: Treffer zählen, Doppeltes kostet nichts, nach drei Fehlern ist Schluss, Einspruch hilft', () => {
@@ -276,7 +283,7 @@ describe('Spezialrunden', () => {
     acceptMiss(s, 0, rng)
     expect(s.r!.found.length).toBe(3)
     until(s, rng, 'payout')
-    expect(got(s, id)).toBe(3 * { 1: 50, 2: 80, 3: 120 }[LISTS[s.r!.li].d]!)
+    expect(got(s, id)).toBe(3 * { 1: 75, 2: 120, 3: 180 }[LISTS[s.r!.li].d]!)
     expect(got(s, o)).toBe(profit(100, quote - 1, 1000))
   })
   it('Wer von uns: die meisten Stimmen gewinnen, Stimmen bleiben geheim', () => {
@@ -289,7 +296,7 @@ describe('Spezialrunden', () => {
     act(s, 'p2', { t: 'bet', on: 'p3', side: 'yes', amt: 100 }, 0, rng)
     until(s, rng, 'payout')
     expect(got(s, 'p0')).toBeGreaterThan(0)
-    expect([got(s, 'p1'), got(s, 'p2')]).toEqual([100, -100])
+    expect([got(s, 'p1'), got(s, 'p2')]).toEqual([150, -100])
   })
   it('Schweres gibt es nur mit Auswahl, Schätzen nur im Schätzduell', () => {
     for (let seed = 1; seed < 25; seed++) {
@@ -303,15 +310,191 @@ describe('Spezialrunden', () => {
       }
     }
   })
-  it('lange Partie zeigt jede Spezialrunde einmal und „Nenne fünf“ viermal', () => {
-    const s = newState({}, [], { length: 4, off: [], passes: 3, lives: 2 })
+  it('lange Partie zeigt jede Spezialrunde', () => {
+    const s = newState({}, [], { length: 40, off: [] })
     for (let i = 0; i < 6; i++) join(s, 'p' + i, 'Name' + i, '')
     start(s, 0, seeded(5))
-    expect(s.plan.map((x) => x.kind).filter((k) => k !== 'normal').sort()).toEqual([...SPECIALS.map(([k]) => k), 'liste', 'liste', 'liste', 'finale'].sort())
+const kinds = s.plan.map((x) => x.kind)
+    for (const [k] of SPECIALS) expect(kinds, k).toContain(k)
+    expect(kinds.filter((k) => k === 'dumm').length).toBe(2)
   })
 })
 
 describe('Ganze Partien', () => {
+  it('eine Runde heißt: jeder war genau einmal dran, und die gewählte Länge stimmt', () => {
+    for (const [length] of LENGTHS) for (let n = 2; n <= 10; n++) for (let seed = 1; seed < 8; seed++) {
+      const s = newState({}, [], { length, off: [] })
+      for (let i = 0; i < n; i++) join(s, 'p' + i, 'Name' + i, '')
+      start(s, 0, seeded(seed))
+      expect(Math.max(...s.plan.map((x) => x.n))).toBe(length)
+      for (let k = 1; k <= length; k++) {
+        const turns = s.plan.filter((x) => x.n === k)
+        if (turns.some((x) => isTurn(x.kind))) expect(turns.flatMap((x) => x.who).sort(), `${length}/${n}/${k}`).toEqual(s.players.map((p) => p.id).sort())
+        else expect(turns.length).toBe(1)
+      }
+    }
+  })
+  it('Minus und Kredite kommen wirklich vor', () => {
+    let red = 0, loans = 0
+    for (let seed = 1; seed <= 30; seed++) {
+      const [s, rng] = game(4, seed)
+      let t = 0, a = false, b = false
+      while (s.phase !== 'final' && t < 4e7) { t += 1000; tick(s, t, rng); botStep(s, s.players.map((p) => p.id), t, rng); a ||= s.players.some((p) => p.chips < 0); b ||= s.players.some((p) => p.loans.length > 0) }
+      red += +a; loans += +b
+    }
+    console.log(`In 30 Partien: ${red}-mal jemand im Minus, ${loans}-mal Kredit`)
+    expect(red).toBeGreaterThan(10); expect(loans).toBeGreaterThan(10)
+  }, 60000)
+  /** Partien mit Bots durchspielen und in jeder Sekunde hineinschauen */
+  const watch = (seeds: number, n: number, each: (s: State, t: number, rng: () => number) => boolean | void) => {
+    for (let seed = 1; seed <= seeds; seed++) {
+      const [s, rng] = game(n, seed)
+      let t = 0
+      while (s.phase !== 'final' && t < 4e7) {
+        t += 1000; tick(s, t, rng)
+        if (!each(s, t, rng)) botStep(s, s.players.map((p) => p.id), t, rng)
+      }
+      expect(s.phase).toBe('final')
+    }
+  }
+  it('Boxkampf: Wetten, Schläge mit Obergrenze, Sieger kassiert seinen Anteil', () => {
+    let seen = 0
+    watch(20, 5, (s, t, rng) => {
+      if (s.phase !== 'kampf') return
+      const k = s.kampf!, [a, b] = k.who, [x, y, z] = s.players.map((p) => p.id).filter((i) => i !== a && i !== b)
+      for (const p of [a, b, x, y]) P(s, p).chips = Math.max(P(s, p).chips, 1000)
+      k.free = k.free.filter((i) => i !== x && i !== y); k.bets = {}
+      expect(act(s, a, { t: 'kampf', on: 0, amt: 50 }, t, rng)).toBe(false)
+      expect(act(s, x, { t: 'kampf', on: 0, amt: 100 }, t, rng)).toBe(true)
+      expect(act(s, x, { t: 'kampf', on: 1, amt: 100 }, t, rng)).toBe(false)
+      expect(act(s, y, { t: 'kampf', on: 1, amt: 100 }, t, rng)).toBe(true)
+      const was = Object.fromEntries(s.players.map((p) => [p.id, p.chips]))
+      advance(s, t, rng)
+      expect(s.phase).toBe('hiebe')
+      // Vor dem Gong zählt nichts, und niemand schafft 900 Schläge
+      expect(act(s, a, { t: 'hau', n: 5 }, t, rng)).toBe(false)
+      act(s, a, { t: 'hau', n: 900 }, t + 5000, rng); act(s, b, { t: 'hau', n: 3 }, t + 5000, rng)
+      expect(act(s, x, { t: 'hau', n: 9 }, t + 5000, rng)).toBe(false)
+      expect(k.hits[0]).toBeLessThan(60); expect(k.hits[0]).toBeGreaterThan(3)
+      advance(s, t + 15000, rng)
+      expect(s.phase).toBe('ko'); expect(k.win).toBe(0)
+      expect(k.out[x]).toBe(100); expect(k.out[y]).toBe(-100); expect(k.out[a]).toBeGreaterThan(0); expect(k.out[b] ?? 0).toBe(0); expect(k.out[z] ?? 0).toBe(0)
+      for (const p of s.players) expect(p.chips).toBe(was[p.id] + (k.out[p.id] ?? 0))
+      seen++
+    })
+    expect(seen).toBeGreaterThan(10)
+  }, 60000)
+  it('Elster: Bis zur Auflösung verrät kein Handy Kontostände oder das Opfer', () => {
+    let seen = 0
+    watch(20, 4, (s, t, rng) => {
+      if (s.phase !== 'raten') return
+      const e = s.elster!, was = Object.fromEntries(s.players.map((p) => [p.id, p.chips])), other = s.players.map((p) => p.id).find((i) => i !== e.at)!
+      for (const p of s.players) {
+        const v = viewFor(s, p.id, t)
+        expect(v.dark).toBe(true); expect(v.elster!.at).toBeNull(); expect(v.elster!.amt).toBe(0)
+        expect(v.players.every((x) => x.chips === 0)).toBe(true)
+      }
+      act(s, other, { t: 'dieb', pid: e.at }, t, rng); act(s, e.at, { t: 'dieb', pid: other }, t, rng)
+      if (s.phase === 'raten') advance(s, t, rng)
+      expect(e.out[other]).toBeGreaterThan(0); expect(e.out[e.at]).toBeLessThan(0)
+      expect(P(s, other).chips).toBe(was[other] + e.out[other]); expect(P(s, e.at).chips).toBe(was[e.at] + e.out[e.at] - e.amt)
+      seen++
+    })
+    expect(seen).toBeGreaterThan(10)
+  }, 60000)
+  it('Uhu: drei konkrete Visionen, gewagter bringt mehr, und niemand profitiert vom Absichtlich-falsch-Antworten', () => {
+    let asked = 0, told = 0, n = 0
+    const kinds = new Set<string>(), right = [0, 0, 0], all = [0, 0, 0]
+    watch(60, 5, (s) => {
+      const u = s.uhu
+      if (s.phase === 'uhu' && n === 0) {
+        asked++; n = u!.n
+        expect(u!.see.length).toBe(3)
+        expect(u!.see[0].gain).toBeLessThan(u!.see[1].gain); expect(u!.see[1].gain).toBeLessThan(u!.see[2].gain)
+        u!.see.forEach((o, i) => {
+          kinds.add(o.k)
+          if (o.k === 'patzt' || o.k === 'patzen') expect(u!.block[o.a]).toContain(i)
+          if (o.k === 'patzen') expect(u!.block[o.b]).toContain(i)
+          if (o.k === 'fuehrt') for (const p of ranking(s).slice(0, ranking(s).findIndex((x) => x.id === o.a))) expect(u!.block[p.id]).toContain(i)
+        })
+        for (const p of s.players) expect(viewFor(s, p.id, 0).uhu!.see.filter((x) => !x.no).length).toBeGreaterThan(0)
+      }
+      if (s.phase === 'orakel' && n) {
+        told++; expect(s.plan[s.idx + 1]?.n ?? n + 1).toBeGreaterThan(n); n = 0
+        u!.ok.forEach((x, i) => { all[i]++; if (x) right[i]++ })
+        for (const [id, i] of Object.entries(u!.picks)) expect(Math.sign(u!.out[id])).toBe(u!.ok[i] === null ? 0 : u!.ok[i] ? 1 : -1)
+      }
+    })
+    console.log('Uhu: wahr geworden', right.map((x, i) => Math.round((100 * x) / all[i]) + '%').join(', '), [...kinds].join(' '))
+    expect(asked).toBeGreaterThan(10); expect(told).toBe(asked); expect(kinds.size).toBeGreaterThan(5)
+  }, 90000)
+  it('Razzia: Alle beantworten dieselbe Frage, der langsamste Falsche sitzt eine ganze Runde, sonst keiner', () => {
+    let seen = 0, free = 0
+    watch(50, 5, (s, t, rng) => {
+      if (s.phase === 'verhoer') {
+        const z = s.razzia!, q = QUESTIONS[z.q], ids = s.players.map((p) => p.id), open = ids.filter((i) => !s.jailed?.includes(i)), [slow, fast] = open, was = Object.fromEntries(s.players.map((p) => [p.id, p.chips]))
+        for (const i of ids) { const v = viewFor(s, i, t).razzia!; expect(v.right).toBeNull(); expect(v.opts.length).toBe(4) }
+        z.picks = {}
+        const clean = seen % 3 === 2
+        for (const i of ids) expect(act(s, i, { t: 'verhoer', text: !clean && (i === slow || i === fast) ? q.opts![0] : q.a[0], ms: i === slow ? 9000 : i === fast ? 2000 : 15000 }, t, rng)).toBe(true)
+        expect(act(s, slow, { t: 'verhoer', text: q.a[0], ms: 300 }, t, rng)).toBe(false)
+        if (s.phase === 'verhoer') advance(s, t, rng)
+        seen++
+        if (clean) { free++; expect(z.loser).toBeNull(); expect(s.jail).toBeFalsy(); for (const i of ids) expect(P(s, i).chips).toBe(was[i]); return true }
+        expect(z.loser).toBe(slow); expect(P(s, slow).chips).toBe(was[slow] - z.amt); expect(z.amt).toBeGreaterThan(0)
+        // Die Strafrunde hat noch jeden vor sich
+        const turns = s.plan.slice(s.idx + 1).filter((x) => x.n === s.jail!.n && isTurn(x.kind)).length
+        expect(turns).toBe(s.plan.filter((x) => x.n === s.jail!.n && isTurn(x.kind)).length)
+        return true
+      }
+      const j = s.jail
+      if (j && s.phase === 'bet' && s.r!.kind !== 'duel' && s.r!.who[0] !== j.pid) { expect(act(s, j.pid, { t: 'bet', on: s.r!.who[0], side: 'yes', amt: 10 }, t, rng)).toBe(false); expect(s.r!.bets[j.pid]).toBeUndefined() }
+    })
+    expect(seen).toBeGreaterThan(10); expect(free).toBeGreaterThan(2)
+  }, 90000)
+  it('Schwarzmarkt: Nur der Gefragte entscheidet, vorher verrät kein Handy den Inhalt, Ablehnen kostet nichts', () => {
+    const seen = [0, 0, 0]
+    watch(60, 4, (s, t, rng) => {
+      if (s.phase !== 'koffer') return
+      const k = s.koffer!, was = P(s, k.at).chips, other = s.players.find((p) => p.id !== k.at)!.id, yes = rng() < 0.7
+      for (const p of s.players) expect(viewFor(s, p.id, t).koffer!.money).toBeNull()
+      expect(act(s, other, { t: 'koffer', yes: true }, t, rng)).toBe(false)
+      expect(act(s, k.at, { t: 'koffer', yes }, t, rng)).toBe(true)
+      expect(s.phase).toBe('auf')
+      expect(P(s, k.at).chips).toBe(was + (!yes ? 0 : k.money ? k.win : -k.lose))
+      seen[!yes ? 0 : k.money ? 1 : 2]++
+      return true
+    })
+    for (const x of seen) expect(x).toBeGreaterThan(2)
+  }, 90000)
+  it('Hochzeit: Nach der Runde haben beide gleich viel gewonnen oder verloren, kein Chip verschwindet', () => {
+    let seen = 0, shared = 0
+    watch(50, 5, (s) => {
+      if (s.phase !== 'scheidung') return
+      const e = s.ehe!, [a, b] = e.who.map((i, k) => worth(P(s, i)) - e.base[k])
+      expect(e.who[0]).not.toBe(e.who[1])
+      expect(Math.abs(a - b)).toBeLessThanOrEqual(5); expect(a + b).toBe(e.plus[0] + e.plus[1])
+      expect(s.plan[s.idx + 1]?.n ?? e.n + 1).toBeGreaterThan(e.n)
+      seen++; if (e.amt) shared++
+    })
+    expect(seen).toBeGreaterThan(50); expect(shared).toBeGreaterThan(40)
+  }, 90000)
+  it('Besetzung: Nie treten alle auf, jede Partie andere, und keiner ohne Rolle', () => {
+    const count: Record<string, number> = {}, sets = new Set<string>()
+    const s = newState(), rng = seeded(5)
+    for (let i = 0; i < 4; i++) join(s, 'p' + i, 'Name' + i, '')
+    for (let g = 0; g < 60; g++) {
+      start(s, 0, rng)
+      expect(s.cast!.length).toBeLessThan(GUESTS.length)
+      for (const k of s.cast!) count[k] = (count[k] ?? 0) + 1
+      sets.add([...s.cast!].sort().join())
+      for (const x of s.slots!) if ((GUESTS as readonly string[]).includes(x.kind)) expect(s.cast).toContain(x.kind)
+      s.phase = 'lobby'
+    }
+    console.log('Auftritte in 60 Partien', count)
+    expect(Object.keys(count).length).toBe(GUESTS.length); expect(sets.size).toBeGreaterThan(30)
+    watch(8, 4, (x) => { if (x.r && ['don', 'kopfgeld', 'gericht'].includes(x.r.kind)) expect(x.cast).toContain(x.r.kind); if (x.nade) expect(x.cast).toContain('nade'); if (x.bar) expect(x.cast).toContain('bar') })
+  }, 90000)
   it('laufen mit 2 bis 10 Spielern immer bis zum Ende', () => {
     const mins: Record<number, number[]> = {}
     for (let n = 2; n <= 10; n++) for (let seed = 1; seed <= 12; seed++) {
@@ -321,7 +504,7 @@ describe('Ganze Partien', () => {
       for (; s.phase !== 'final' && now < 4 * 3600e3; now += 1000) {
         tick(s, now, rng)
         botStep(s, ids, now, rng, 0.12)
-        for (const p of s.players) expect(Number.isInteger(p.chips) && (p.chips >= 0 || p.loans.length > 0), `${n}/${seed} ${s.phase} ${p.chips}`).toBe(true)
+        for (const p of s.players) expect(Number.isInteger(p.chips), `${n}/${seed} ${s.phase} ${p.chips}`).toBe(true)
       }
       expect(s.phase, `${n}/${seed}`).toBe('final')
       ;(mins[n] ??= []).push(now / 60000)
@@ -409,8 +592,7 @@ it('Sheriff, Don und Barkeeper kommen nur nach Anlass, mit Abstand, und rechnen 
         if (s.phase === 'lift' || s.phase === 'answer') had = P(s, id).chips
         if (s.phase === 'shot' && s.gun?.by === 'sheriff') { shot++; expect(r.ok[id]).toBe(false) }
         if (s.phase === 'payout' && r.pays.length) {
-          const lost = Math.min(r.price, had)
-          expect(P(s, id).chips).toBe(had + (r.ok[id] ? 300 : -lost))
+          expect(P(s, id).chips).toBe(had + (r.ok[id] ? scaled(BOUNTY, s.lvl) : -r.price))
         }
       }
       botStep(s, s.players.map((p) => p.id), t, rng)
@@ -489,7 +671,8 @@ describe('Granate', () => {
     const was = s.players.map((p) => p.chips)
     advance(s, t, rng)
     expect(s.phase).toBe('boom')
-    s.players.forEach((p, k) => expect(p.chips).toBe(p.id === c ? Math.max(Math.min(was[k], 0), was[k] - 150) : was[k]))
+    const lost = cut(was[s.players.findIndex((p) => p.id === c)], ...BAD.nade)
+    s.players.forEach((p, k) => (p.id === c ? expect(p.chips).toBe(was[k] - lost) : expect(Math.abs(p.chips - was[k] - lost / 4)).toBeLessThan(5)))
     advance(s, t, rng)
     expect(s.nade).toBeUndefined()
   })
@@ -513,10 +696,11 @@ describe('Granate', () => {
     for (const [l, w] of [['Fell', 'Hunde'], ['Fell', 'mäuse'], ['Obst', 'Äpfel'], ['Küche', 'Teller'], ['Europa', 'frankreich'], ['Vögel', 'Spatzen'], ['Automarken', 'mercedes benz']]) expect(findBomb(by(l), w), w).toBeGreaterThanOrEqual(0)
     expect(findBomb(by('Automarken'), 'Banane')).toBe(-1)
   })
-  it('kommt ein- oder zweimal pro Partie und lässt sich abschalten', () => {
+  it('kommt höchstens zweimal, genau wenn sie zur Besetzung gehört, und lässt sich abschalten', () => {
     for (let seed = 1; seed <= 12; seed++) for (const off of [false, true]) {
-      const [s, rng] = game(2 + (seed % 9), seed)
-      s.settings.nade = !off
+      const s = newState({}, [], { length: 20, off: [], nade: !off }), rng = seeded(seed)
+      for (let i = 0; i < 2 + (seed % 9); i++) join(s, 'p' + i, 'Name' + i, '')
+      start(s, 0, rng)
       let t = 0, n = 0, seq = -1
       while (s.phase !== 'final' && t < 4e7) {
         t += 1000; tick(s, t, rng); botStep(s, s.players.map((p) => p.id), t, rng)
@@ -524,14 +708,14 @@ describe('Granate', () => {
       }
       expect(s.phase).toBe('final')
       if (off) expect(n).toBe(0)
-      else { expect(n).toBeGreaterThanOrEqual(1); expect(n).toBeLessThanOrEqual(2) }
+      else { expect(n > 0).toBe(s.cast!.includes('nade')); expect(n).toBeLessThanOrEqual(2) }
     }
   }, 60000)
 })
 
 describe('Casino, Barkeeper, Finale', () => {
-  const run = (n: number, seed: number, each: (s: State, t: number, rng: () => number, was: string) => void, length: 2 | 3 | 4 = 3) => {
-    const s = newState({}, [], { length, off: [], passes: 3, lives: 2 }), rng = seeded(seed)
+  const run = (n: number, seed: number, each: (s: State, t: number, rng: () => number, was: string) => void, length = 20) => {
+    const s = newState({}, [], { length, off: [] }), rng = seeded(seed)
     for (let i = 0; i < n; i++) join(s, 'p' + i, 'Name' + i, '')
     start(s, 0, rng)
     let t = 0, was = ''
@@ -552,7 +736,7 @@ describe('Casino, Barkeeper, Finale', () => {
       const games: string[] = [], extras: Record<number, Set<string>> = {}, kinds: string[] = []
       let half = 0, bar = 0, end = -1
       const s = run(n, seed, (s, _, __, was) => {
-        const x = s.casino ? 'casino' : s.nade ? 'nade' : s.bar ? 'bar' : s.phase === 'halbzeit' ? 'halb' : s.phase === 'aim' ? 'gun' : ''
+        const x = s.casino ? 'casino' : s.nade ? 'nade' : s.bar ? 'bar' : s.kampf ? 'kampf' : s.elster ? 'elster' : s.phase === 'uhu' ? 'uhu' : s.razzia ? 'razzia' : s.koffer ? 'koffer' : s.phase === 'hochzeit' ? 'hochzeit' : s.phase === 'halbzeit' ? 'halb' : s.phase === 'aim' ? 'gun' : ''
         if (x) (extras[s.idx] ??= new Set()).add(x + (s.endGame && s.casino ? 'Ende' : ''))
         if (s.phase === 'kasse' && was !== 'kasse') { games.push(s.casino!.game); end = s.idx }
         if (s.phase === 'halbzeit' && was !== 'halbzeit') half++
@@ -570,7 +754,7 @@ describe('Casino, Barkeeper, Finale', () => {
       for (const x of Object.values(extras)) expect([...x].filter((y) => y !== 'casinoEnde').length).toBeLessThanOrEqual(1)
       if (bar) bars++
     }
-    expect(bars).toBeGreaterThan(150)
+    expect(bars).toBeGreaterThan(50)
   }, 120000)
   it('Casino: niemand setzt mehr als die Hälfte, die Auszahlung stimmt, keiner rutscht ins Minus', () => {
     let before: Record<string, number> = {}
@@ -630,12 +814,12 @@ describe('Casino, Barkeeper, Finale', () => {
     }
     expect(seen).toBeGreaterThan(15)
   }, 60000)
-  it('Finale: Einsatz geheim, richtig bringt ihn dazu, falsch kostet ihn', () => {
+  it('Finale: Einsatz geheim, nach jeder Frage aussteigen oder weiter, falsch kostet den Einsatz', () => {
     const [s, rng] = game(3)
-    s.plan = [s.plan[0], { kind: 'finale', mod: 'none', who: [] }]
+    s.plan = [s.plan[0], { kind: 'finale', mod: 'none', who: [], n: 2 }]
     s.endGame = true
     s.settings.gun = false
-    s.nades = []; s.slots = []
+    s.slots = []
     until(s, rng, 'payout')
     while (s.r!.kind !== 'finale') advance(s, 0, rng)
     until(s, rng, 'bid')
@@ -644,14 +828,22 @@ describe('Casino, Barkeeper, Finale', () => {
     act(s, 'p0', { t: 'bid', amt: 800 }, 0, rng)
     expect(JSON.stringify(viewFor(s, 'p1', 0).r)).not.toContain('800')
     act(s, 'p1', { t: 'bid', amt: 300 }, 0, rng)
-    act(s, 'p2', { t: 'bid', amt: 0 }, 0, rng)
+    act(s, 'p2', { t: 'bid', amt: 200 }, 0, rng)
     expect(s.phase).toBe('answer')
-    const q = QUESTIONS[s.r!.q]
-    act(s, 'p0', { t: 'answer', text: q.a[0] }, 0, rng)
-    act(s, 'p1', { t: 'answer', text: q.opts![0] }, 0, rng)
-    act(s, 'p2', { t: 'answer', text: q.a[0] }, 0, rng)
+    const say = (id: string, ok: boolean) => act(s, id, { t: 'answer', text: ok ? QUESTIONS[s.r!.q].a[0] : 'xyz' }, 0, rng)
+    say('p0', true); say('p1', false); say('p2', true)
+    until(s, rng, 'weiter')
+    expect(act(s, 'p1', { t: 'weiter', yes: true }, 0, rng)).toBe(false)
+    act(s, 'p0', { t: 'weiter', yes: true }, 0, rng)
+    act(s, 'p2', { t: 'weiter', yes: false }, 0, rng)
+    expect(s.phase).toBe('answer')
+    expect(act(s, 'p2', { t: 'answer', text: 'x' }, 0, rng)).toBe(false)
+    say('p0', true)
+    until(s, rng, 'weiter')
+    act(s, 'p0', { t: 'weiter', yes: true }, 0, rng)
+    say('p0', true)
     until(s, rng, 'payout')
-    expect(['p0', 'p1', 'p2'].map((i) => P(s, i).chips)).toEqual([1600, 500, 800])
+    expect(['p0', 'p1', 'p2'].map((i) => P(s, i).chips)).toEqual([800 + 7 * 800, 500, 1000])
   })
   it('der Letzte wählt aus zwei verschiedenen Themen', () => {
     let seen = 0

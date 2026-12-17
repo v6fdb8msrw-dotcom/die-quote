@@ -71,6 +71,17 @@ export const sfx = {
   click: () => { noise(0, 0.03, 0.3, 6000, 2500); tone(900, 0, 0.04, 0.05, 'square') },
   sheriff: () => [[587, 0, 0.16], [784, 0.17, 0.16], [587, 0.34, 0.16], [880, 0.51, 0.7], [698, 1.3, 0.16], [587, 1.47, 0.9]].forEach(([f, at, d]) => { tone(f, at, d + 0.1, 0.07); tone(f / 4, at, d, 0.05, 'triangle') }),
   pour: () => { noise(0, 0.8, 0.07, 1400, 3200); clink(0.85); clink(0.9) },
+  punch: () => { noise(0, 0.09, 0.4, 2600, 200); tone(110, 0, 0.1, 0.22) },
+  // Überraschungen: Martinshorn, Richterhammer, Ringglocke, Käfig, Zauber, Schleichen, Abpraller
+  siren: () => { for (let i = 0; i < 6; i++) tone(i % 2 ? 587 : 440, i * 0.42, 0.44, 0.05, 'triangle') },
+  gavel: () => { noise(0, 0.07, 0.5, 2200, 250); tone(190, 0, 0.12, 0.28); tone(95, 0, 0.18, 0.2) },
+  gong: () => { [830, 1245, 2080].forEach((f, i) => tone(f, 0, 1.3 - i * 0.3, 0.07 / (i + 1))); noise(0, 0.04, 0.15, 8000, 3000) },
+  clang: () => { noise(0, 0.25, 0.4, 5000, 500); [220, 347, 523, 911].forEach((f, i) => tone(f, i * 0.006, 1.1 - i * 0.15, 0.08, 'triangle')) },
+  magic: () => [659, 831, 988, 1319, 1661].forEach((f, i) => tone(f, i * 0.09, 0.9, 0.035)),
+  sneak: () => [[196, 0], [233, 0.3], [220, 0.6], [185, 0.9], [196, 1.2]].forEach(([f, at]) => tone(f, at, 0.14, 0.09, 'triangle')),
+  bells: () => [[784, 0], [659, 0.32], [587, 0.64], [392, 0.96], [784, 1.5], [587, 1.82], [659, 2.14], [784, 2.46]].forEach(([f, at]) => { tone(f, at, 1.3, 0.055); tone(f * 2.01, at, 0.6, 0.02) }),
+  ticking: () => { for (let i = 0; i < 8; i++) noise(i * 0.24, 0.02, 0.22, i % 2 ? 5200 : 3800, 1800) },
+  ding: () => { tone(2093, 0, 0.7, 0.08); tone(3136, 0.01, 0.4, 0.04) },
   // Casino: Tisch ploppt auf, Kugel klackert, Karte gleitet
   pop: () => { tone(180, 0, 0.1, 0.14); tone(420, 0.05, 0.12, 0.1); noise(0, 0.2, 0.12, 2400, 500) },
   rattle: () => { noise(0, 0.025, 0.1, 7000, 3500); tone(2100 + Math.random() * 500, 0, 0.025, 0.02, 'triangle') },

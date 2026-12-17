@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { chipGeo, chipMats, CR } from './chips'
+import { chipGeo, chipMat, CR } from './chips'
 import { Figure } from './figures'
 
 /** Ein einzelner Pechvogel auf einem Chipstapel, für die Figurenwahl am Handy. */
@@ -28,7 +28,7 @@ export class Solo {
     key.castShadow = true; key.shadow.mapSize.set(1024, 1024); key.shadow.normalBias = 0.03; key.shadow.bias = -0.0006
     this.scene.add(key, key.target, rim, cool, new T.HemisphereLight('#fff0d8', '#7a4a2c', 1.5))
     for (let i = 0; i < 4; i++) {
-      const c = new T.Mesh(chipGeo, chipMats[kind])
+      const c = new T.Mesh(chipGeo, chipMat(kind))
       c.scale.setScalar((0.46 + (i % 2) * 0.012) / CR)
       c.castShadow = c.receiveShadow = true
       this.chips.push(c)
@@ -56,7 +56,7 @@ export class Solo {
     this.scene.remove(this.fig.root)
     this.fig = new Figure(kind)
     this.scene.add(this.fig.root)
-    this.chips.forEach((c) => (c.material = chipMats[kind]))
+    this.chips.forEach((c) => (c.material = chipMat(kind)))
     this.drop = 0
     this.calm = 0
     this.fig.set('wave')

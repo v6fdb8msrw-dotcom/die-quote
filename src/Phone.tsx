@@ -1,7 +1,8 @@
 import { AnimatePresence, motion } from 'motion/react'
+import { STUFEN } from './fragen/stufen'
 import { Camera, Check, ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { betText, BOUNTY, cut, BAD, BOX, finaleMin, GOOD, scaled, SHERIFF, VISITS, LIST_PAY, missOpen, isAllIn, isSingle, isSolo, nearPot, STEPS, type Msg, type View } from './engine'
+import { FIGS, betText, BOUNTY, cut, BAD, DUEL, finaleMin, GOOD, scaled, SHERIFF, VISITS, LIST_PAY, missOpen, isAllIn, isSingle, isSolo, nearPot, STEPS, type Msg, type View } from './engine'
 import { cardText, colorOf, FIELDS, handValue, isBlackjack } from './casino'
 import { connect, LOCAL, type Link } from './net'
 import { Avatar, Chip, COLORS, Count, fmt, LETTERS, Logo, LOOKS, BIRDS, MODS, q1, ROUND, signed, titleOf } from './parts'
@@ -12,9 +13,11 @@ type Ask = (m: Msg) => void
 const store = LOCAL ? sessionStorage : localStorage
 const get = (k: string) => { try { return store.getItem('diequote.' + k) ?? '' } catch { return '' } }
 const put = (k: string, v: string) => { try { store.setItem('diequote.' + k, v) } catch { /* egal */ } }
+let own = ''
 const myId = () => {
-  let id = get('id')
-  if (!id) put('id', (id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')))
+  // Ohne Speicher (privates Surfen) wenigstens innerhalb der Seite dieselbe Kennung
+  let id = get('id') || own
+  if (!id) put('id', (id = own = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')))
   return id
 }
 const nameOf = (v: View, id: string | null) => v.players.find((p) => p.id === id)?.name ?? ''
@@ -94,7 +97,7 @@ export function Phone({ code }: { code: string }) {
   if (view.waits) return <div className="ph pub"><Backdrop /><div className="wait"><h2>Platz ist frei</h2><p>Die Runde läuft noch. Ab der nächsten bist du dabei.</p></div></div>
   if (!view.you) return <JoinForm err={err} onJoin={(n, p) => { put('name', n); put('photo', p); setErr(''); hello(n, p) }} />
   const me = view.players.find((p) => p.id === view.you)!
-  const key = [view.phase === 'heiss' ? 'granate' : view.phase, view.step, view.r?.turn, view.r?.buzzed, view.r?.score.A, view.r?.score.B, view.phase === 'blitz' && view.r?.count].join()
+  const key = [view.phase === 'heiss' ? 'granate' : view.phase, view.step, view.r?.turn, view.r?.buzzed, view.spatz?.at, view.spatz?.said.length, view.r?.score.A, view.r?.score.B, view.phase === 'blitz' && view.r?.count].join()
   return (
     <div className={'ph' + (view.phase === 'lobby' ? ' pub' : '')}>
       <Backdrop />
@@ -103,6 +106,7 @@ export function Phone({ code }: { code: string }) {
         <span className={'chips' + (me.chips < 0 ? ' red' : '')}><Chip color={COLORS[me.color]} />{view.dark ? '???' : <Count n={me.chips} />}</span>
         <span className="tags">
           {view.armed && <span className="armed">Flinte</span>}
+          {view.flame && view.flame.pid === view.you && !view.flame.out && view.phase !== 'brand' && <span className="armed burn">Du brennst</span>}
           {view.ehe && view.ehe.who.includes(view.you!) && <span className="armed glass">Verheiratet</span>}
           {view.jail === view.you && <span className="armed bars">Käfig</span>}
           {me.debt > 0 && view.phase !== 'final' && <span className="debt">{fmt(me.debt)} Schulden</span>}
@@ -147,8 +151,9 @@ function LiveBird({ kind }: { kind: number }) {
   )
 }
 
-function Picker({ me, ask }: { me: View['players'][0]; ask: Ask }) {
+function Picker({ me, taken, ask }: { me: View['players'][0]; taken: number[]; ask: Ask }) {
   const x0 = useRef(0)
+  const [all, setAll] = useState(false)
   const turn = (dir: 1 | -1) => ask({ t: 'look', dir })
   return (
     <div className="looks" onTouchStart={(e) => { x0.current = e.touches[0].clientX }} onTouchEnd={(e) => { const d = e.changedTouches[0].clientX - x0.current; if (Math.abs(d) > 45) turn(d < 0 ? 1 : -1) }}>
@@ -159,7 +164,12 @@ function Picker({ me, ask }: { me: View['players'][0]; ask: Ask }) {
         <AnimatePresence mode="wait"><motion.b key={me.color} style={{ background: COLORS[me.color] }} initial={{ opacity: 0, y: 12, rotate: -3 }} animate={{ opacity: 1, y: 0, rotate: 0 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.14 }}>{LOOKS[me.color]}</motion.b></AnimatePresence>
         <button aria-label="Nächste Figur" onClick={() => turn(1)}><ChevronRight /></button>
       </div>
+      <button className="ghost every" onClick={() => setAll(true)}>Alle {FIGS.length} Figuren ansehen</button>
       <p className="hint">Wischen zum Wechseln, antippen zum Ärgern. Gestartet wird am Fernseher.</p>
+      <AnimatePresence>{all && <motion.div className="aviary" role="dialog" aria-label="Alle Figuren" initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ type: 'spring', damping: 30, stiffness: 300 }} onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()}>
+        <header><h2>Alle Figuren</h2><button aria-label="Schließen" onClick={() => setAll(false)}><X /></button></header>
+        <div>{FIGS.map((k) => { const off = taken.includes(k); return <button key={k} disabled={off} className={k === me.color ? 'on' : ''} style={{ '--me': COLORS[k] } as React.CSSProperties} onClick={() => { ask({ t: 'look', fig: k }); setAll(false) }}><img src={BIRDS[k]} alt="" loading="lazy" /><span>{off ? 'Schon vergeben' : LOOKS[k]}</span></button> })}</div>
+      </motion.div>}</AnimatePresence>
     </div>
   )
 }
@@ -217,9 +227,9 @@ function Late({ ms, children }: { ms: number; children: React.ReactNode }) {
   return on ? <>{children}</> : <Wait t="Schau auf den Fernseher" />
 }
 
-function Panel({ v, me, ask }: { v: View; me: View['players'][0]; ask: Ask }) {
+export function Panel({ v, me, ask }: { v: View; me: View['players'][0]; ask: Ask }) {
   if (v.phase === 'lobby')
-    return <Picker me={me} ask={ask} />
+    return <Picker me={me} taken={v.players.filter((p) => p.id !== me.id).map((p) => p.color)} ask={ask} />
   if (v.phase === 'debts') return <Wait t={me.debt ? `Du schuldest der Bank ${fmt(me.debt)}` : 'Du bist schuldenfrei'} p="Jetzt wird abgerechnet." />
   if (v.phase === 'final') {
     const place = [...v.players].sort((a, b) => Number(b.online) - Number(a.online) || b.chips - a.chips).findIndex((p) => p.id === v.you) + 1
@@ -230,6 +240,11 @@ function Panel({ v, me, ask }: { v: View; me: View['players'][0]; ask: Ask }) {
     : <Wait t="Kopf einziehen!" p={`${nameOf(v, v.gun.by)} hat die Flinte geladen.`} />
   if (v.phase === 'shot' && v.gun) return <Shot v={v} />
   if (v.card) return <Rule v={v} ask={ask} />
+  if (v.phase === 'wurf' && v.molo) return v.molo.by === v.you
+    ? <><h2>Auf wen wirfst du den Molotow?</h2><p className="hint">Wer brennt, verliert nach jeder Frage Chips, bis er selbst etwas richtig beantwortet.</p><div className="list grid">{v.players.filter((p) => v.molo!.targets.includes(p.id)).map((p) => <button key={p.id} onClick={() => ask({ t: 'wurf', pid: p.id })}><Avatar p={p} /><span><b>{p.name}</b>{fmt(p.chips)} Chips</span></button>)}</div></>
+    : <Wait t="In Deckung!" p={`${nameOf(v, v.molo.by)} hat einen Molotow.`} />
+  if (v.phase === 'brand' && v.flame) return <Late ms={2800}><Burnt v={v} /></Late>
+  if (v.phase === 'loeschen' && v.flame) return <Wait t={v.flame.pid === v.you ? 'Die Feuerwehr löscht dich' : `${nameOf(v, v.flame.pid)} wird gelöscht`} p={`${fmt(v.flame.lost)} Chips sind verbrannt.`} bird={v.players.find((p) => p.id === v.flame!.pid)?.color} />
   if (v.nade && v.phase === 'boom') return <Boom v={v} />
   if (v.nade && (v.phase === 'granate' || v.phase === 'heiss')) return <Nade v={v} ask={ask} />
   if (v.phase === 'runde') return <Wait t={v.r?.kind === 'finale' ? 'Letzte Runde' : `Runde ${v.round}`} p="Schau auf den Fernseher." />
@@ -238,6 +253,7 @@ function Panel({ v, me, ask }: { v: View; me: View['players'][0]; ask: Ask }) {
   if (v.uhu) return <Seer v={v} ask={ask} />
   if (v.razzia) return <Raid v={v} ask={ask} />
   if (v.koffer) return <Case v={v} ask={ask} />
+  if (v.testament) return <Heirs v={v} ask={ask} />
   if (v.ehe && (v.phase === 'hochzeit' || v.phase === 'scheidung')) return <Couple v={v} />
   if (v.phase === 'halbzeit') return <Wait t="Zwischenstand" p="Wer liegt vorn? Schau auf den Fernseher." />
   if (v.bar) return <Bar v={v} ask={ask} />
@@ -286,6 +302,7 @@ function Panel({ v, me, ask }: { v: View; me: View['players'][0]; ask: Ask }) {
       if (mine && r.myTyped === null) return <AnswerForm v={w} ask={ask} />
       return <Wait t={mine ? 'Antwort ist drin' : `${nameOf(v, r.buzzed ?? r.who[0])} antwortet`} p={r.kind === 'all' || r.kind === 'near' ? 'Gleich wettest du auf die anderen.' : r.kind === 'finale' ? 'Gleich wird aufgedeckt.' : r.kind === 'don' ? 'Gleich geht der Don herum.' : undefined} />
     }
+    case 'dreck': case 'stoss': case 'schnapp': return <Dust v={w} ask={ask} />
     case 'buzz': {
       const can = !r.locked.includes(v.you!) && (r.kind === 'team' ? r.teams.A.includes(v.you!) || r.teams.B.includes(v.you!) : r.who.includes(v.you!))
       return can ? <><p className="pq">{r.q}</p><button className="buzzer" onPointerDown={() => ask({ t: 'buzz' })}>Buzzer</button></> : <Wait t={r.locked.includes(v.you!) ? 'Leider falsch' : 'Schau auf den Fernseher'} p={r.q ?? ''} />
@@ -328,7 +345,13 @@ function Shot({ v }: { v: View }) {
     const t = setTimeout(() => me && navigator.vibrate?.([250, 60, 120]), ms)
     return () => clearTimeout(t)
   }, [me, ms])
-  return <Late ms={ms}><Wait t={me ? 'Peng! Du bist getroffen' : g.by === v.you ? 'Volltreffer!' : `${nameOf(v, g.at)} ist getroffen`} p={g.by === SHERIFF ? (me ? `Der Sheriff kassiert ${fmt(g.amt)} Chips von dir.` : 'Der Sheriff hat getroffen.') : me ? `${g.amt} Chips gehen an ${nameOf(v, g.by)}.` : g.by === v.you ? `${g.amt} Chips Beute von ${nameOf(v, g.at)}.` : undefined} bird={v.players.find((p) => p.id === g.at)?.color} /></Late>
+  return <Late ms={ms}><Wait t={me ? 'Peng! Du bist getroffen' : g.by === v.you ? 'Volltreffer!' : `${nameOf(v, g.at)} ist getroffen`} p={g.by === SHERIFF ? (me ? `Der Sheriff kassiert ${fmt(g.amt)} Chips von dir.` : 'Der Sheriff hat getroffen.') : me ? `${fmt(g.amt)} Chips gehen an ${nameOf(v, g.by)}.` : g.by === v.you ? `${fmt(g.amt)} Chips Beute von ${nameOf(v, g.at)}.` : undefined} bird={v.players.find((p) => p.id === g.at)?.color} /></Late>
+}
+
+function Burnt({ v }: { v: View }) {
+  const f = v.flame!, me = f.pid === v.you
+  useEffect(() => { if (me) navigator.vibrate?.([80, 40, 80, 40, 300]) }, [me])
+  return <Wait t={me ? 'Du brennst!' : `${nameOf(v, f.pid)} brennt`} p={me ? `Jede Frage kostet dich ${fmt(f.amt)} Chips, bis du selbst eine richtig beantwortest.` : `Das kostet ${fmt(f.amt)} Chips je Frage.`} bird={v.players.find((p) => p.id === f.pid)?.color} />
 }
 
 /** Erklärkarte zum Nachlesen. Haben alle gedrückt, geht es sofort weiter. */
@@ -400,48 +423,22 @@ function Loan({ v, ask }: { v: View; ask: Ask }) {
 }
 
 /** Zwei Vögel gehen aufeinander los, jeder tippt auf einen */
-/** Boxkampf: wetten oder selbst zuschlagen */
+/** Superhelden-Duell: schnell auf einen der beiden setzen */
 function Fight({ v, me, ask }: { v: View; me: View['players'][0]; ask: Ask }) {
-  const k = v.kampf!, boxer = k.who.indexOf(v.you!), P = (i: 0 | 1) => v.players.find((p) => p.id === k.who[i])!
+  const k = v.kampf!
   const [on, setOn] = useState<0 | 1 | null>(null)
   const [amt, set] = useState(k.min)
-  if (v.phase === 'ko') {
-    const w = P(k.win!), won = k.win === boxer
-    return <div className="wait"><div className="show"><span style={{ background: COLORS[w.color] }} /><img src={BIRDS[w.color]} alt="" /></div><h2>{boxer >= 0 ? (won ? 'Du hast gewonnen!' : 'K. o.! Du liegst auf der Matte') : `${w.name} gewinnt`}</h2>{k.out !== null && <p className={'huge num ' + (k.out > 0 ? 'plus' : k.out < 0 ? 'minus' : '')}>{signed(k.out)}</p>}<p>{boxer >= 0 ? (won ? 'Dein Anteil an allen Wetten.' : 'Kostet dich nichts, nur deinen Stolz.') : k.out === null ? 'Du hast nicht gewettet.' : `${k.hits[0]} zu ${k.hits[1]} Schläge.`}</p></div>
-  }
-  if (boxer >= 0) return v.phase === 'hiebe' ? <Punch v={v} ask={ask} /> : <Wait t={`Du boxt gegen ${P(boxer ? 0 : 1).name}`} p="Handschuhe an! Gleich kommt ein großer Knopf: so oft und so schnell draufhauen, wie du kannst." bird={me.color} />
-  if (k.mine) return <Wait t={`${fmt(k.mine.amt)} Chips auf ${P(k.mine.on).name}`} p={v.phase === 'hiebe' ? 'Anfeuern erlaubt!' : 'Gleich läutet die Glocke.'} bird={P(k.mine.on).color} />
+  if (v.phase === 'ko') return <Late ms={1600}><div className="wait"><div className="show"><span style={{ background: COLORS[DUEL[k.win!]] }} /><img src={BIRDS[DUEL[k.win!]]} alt="" /></div><h2>{LOOKS[DUEL[k.win!]]} gewinnt</h2>{k.out !== null && <p className={'huge num ' + (k.out > 0 ? 'plus' : k.out < 0 ? 'minus' : '')}>{signed(k.out)}</p>}</div></Late>
+  if (k.mine) return <Wait t={`${fmt(k.mine.amt)} Chips auf ${LOOKS[DUEL[k.mine.on]]}`} p={v.phase === 'hiebe' ? 'Anfeuern erlaubt!' : 'Gleich fliegen die Fäuste.'} bird={DUEL[k.mine.on]} />
   if (v.phase === 'hiebe') return <Wait t="Der Kampf läuft" p="Diesmal hast du nicht gewettet." />
   return (
     <>
-      <h2>Wer gewinnt den Boxkampf?</h2>
-      <div className="list grid fight">{([0, 1] as const).map((i) => <button key={i} className={on === i ? 'on' : ''} aria-pressed={on === i} onClick={() => setOn(i)}><img src={BIRDS[P(i).color]} alt="" /><span><b>{P(i).name}</b></span></button>)}</div>
+      <h2>Wer gewinnt?</h2>
+      <div className="list grid fight">{([0, 1] as const).map((i) => <button key={i} className={on === i ? 'on' : ''} aria-pressed={on === i} onClick={() => setOn(i)}><img src={BIRDS[DUEL[i]]} alt="" /><span><b>{LOOKS[DUEL[i]]}</b></span></button>)}</div>
       {k.free ? <p className="hint">Deine Chips reichen nicht. Das Haus setzt {k.min} für dich, verlieren kannst du nichts.</p> : <Stake amt={amt} set={(n) => set(Math.max(k.min, n))} me={me} min={k.min} cap={k.max} />}
-      <button className="go" disabled={on === null} onClick={() => ask({ t: 'kampf', on: on!, amt })}>{on === null ? 'Wähle einen Boxer' : `Auf ${P(on).name} setzen`}</button>
-      <p className="hint">Richtig verdoppelt deinen Einsatz.</p>
+      <button className="go" disabled={on === null} onClick={() => ask({ t: 'kampf', on: on!, amt })}>{on === null ? 'Wähle einen aus' : `Auf ${LOOKS[DUEL[on]]} setzen`}</button>
+      <p className="hint">Reiner Zufall. Richtig verdoppelt deinen Einsatz.</p>
     </>
-  )
-}
-/** Der Draufhau-Knopf. Gezählt wird auf dem Handy, gemeldet alle 200 ms. */
-function Punch({ v, ask }: { v: View; ask: Ask }) {
-  const [n, setN] = useState(0), [go, setGo] = useState(false)
-  const count = useRef(0)
-  useEffect(() => {
-    const t = setTimeout(() => setGo(true), Math.max(0, (v.left ?? 0) - BOX.secs * 1000))
-    return () => clearTimeout(t)
-  }, [])
-  useEffect(() => {
-    if (!go || v.paused) return
-    let sent = 0
-    const t = setInterval(() => { if (count.current > sent) ask({ t: 'hau', n: (sent = count.current) }) }, 200)
-    return () => clearInterval(t)
-  }, [go, v.paused])
-  return (
-    <div className="punch">
-      <h2>{go ? 'Hau drauf!' : 'Gleich geht’s los …'}</h2>
-      <button className="buzzer" disabled={!go} onPointerDown={() => { count.current++; setN(count.current) }}>{go ? <span className="num">{n}</span> : 'Warte'}</button>
-      <p className="hint">Wer in {BOX.secs} Sekunden öfter drückt, gewinnt.</p>
-    </div>
   )
 }
 
@@ -489,6 +486,16 @@ function Raid({ v, ask }: { v: View; ask: Ask }) {
   )
 }
 
+/** Abstauber: buzzern, der Schnellste antwortet */
+function Dust({ v, ask }: { v: V; ask: Ask }) {
+  const z = v.spatz!, who = nameOf(v, v.r.who[0]), me = v.r.who[0] === v.you, from = useRef(performance.now())
+  if (me) return <Wait t="Leider falsch" p="Jetzt dürfen die anderen bei dir abstauben." bird={30} />
+  if (v.phase === 'dreck') return <Wait t={`${who} liegt falsch`} p={`Weißt du es? Gleich kannst du buzzern und ${fmt(z.amt)} Chips abstauben.`} bird={30} />
+  if (v.phase === 'schnapp') return z.at === v.you ? <AnswerForm v={{ ...v, r: { ...v.r, opts: z.opts } }} ask={ask} /> : <Wait t={`${nameOf(v, z.at)} war schneller`} p="Ist es falsch, darf der Nächste buzzern." bird={30} />
+  if (!z.can) return <Wait t="Leider auch falsch" p={`Das kostet dich ${fmt(z.cost)} Chips. Jetzt sind die anderen dran.`} bird={30} />
+  return <><p className="pq">{v.r.q}</p><button className="buzzer" disabled={z.pressed} onPointerDown={() => ask({ t: 'staub', ms: performance.now() - from.current })}>{z.pressed ? 'Gedrückt' : 'Abstauben'}</button><p className="hint">Richtig bringt {fmt(z.amt)} Chips, falsch kostet {fmt(z.cost)}.</p></>
+}
+
 /** Schwarzmarkt: Koffer nehmen oder nicht */
 function Case({ v, ask }: { v: View; ask: Ask }) {
   const k = v.koffer!, me = k.at === v.you, who = nameOf(v, k.at)
@@ -501,6 +508,26 @@ function Case({ v, ask }: { v: View; ask: Ask }) {
       <p>Geld bringt dir {fmt(k.win)} Chips, eine Bombe kostet {fmt(k.lose)}.</p>
       <div className="two"><button className="yes" onClick={() => ask({ t: 'koffer', yes: true })}>Nehmen</button><button className="nope" onClick={() => ask({ t: 'koffer', yes: false })}>Ablehnen</button></div>
     </div></Late>
+  )
+}
+
+/** Testament: drei Fragen zum Lebenslauf, den nur der Fernseher zeigt */
+function Heirs({ v, ask }: { v: View; ask: Ask }) {
+  const t = v.testament!, from = useRef(performance.now())
+  useEffect(() => { from.current = performance.now() }, [t.no, v.phase])
+  if (v.phase === 'testament') return <Wait t="Merk dir alles!" p="Am Fernseher steht das Leben von Baron Kondor. Gleich wird abgefragt." bird={28} />
+  if (v.phase === 'erbt') {
+    const me = t.heir === v.you
+    return <Late ms={2400}><div className="wait"><h2>{me ? 'Du erbst alles!' : t.heir ? `${nameOf(v, t.heir)} erbt alles` : 'Keiner erbt etwas'}</h2>{me && <p className="huge num plus">{signed(t.amt)}</p>}<p>Du wusstest {t.hits} von 3.</p></div></Late>
+  }
+  if (t.right !== null) return <Wait t={t.mine === t.right ? 'Richtig!' : t.mine === null ? 'Zu langsam' : 'Leider falsch'} p={`Richtig ist: ${t.right}`} />
+  if (t.mine !== null) return <Wait t="Antwort ist drin" p={`Du sagst: ${t.mine}`} bird={28} />
+  return (
+    <>
+      <p className="pq strong">{t.q}</p>
+      <div className="abcd n4">{t.opts.map((o, i) => <button key={o} onClick={() => ask({ t: 'erbe', n: t.no, text: o, ms: performance.now() - from.current })}><i>{LETTERS[i]}</i><b>{o}</b></button>)}</div>
+      <p className="hint">Frage {t.no + 1} von 3. Bei Gleichstand gewinnt der Schnellste.</p>
+    </>
   )
 }
 
@@ -521,7 +548,7 @@ function Ladder({ v, ask }: { v: V; ask?: Ask }) {
   if (!ask || r.went !== null) return <Wait t={r.went ? 'Du zockst weiter' : 'Du steigst aus'} p="Warte auf die anderen." />
   return (
     <>
-      <p className="pq theme">Nächste Frage: {r.cat}, {['', 'leicht', 'mittel', 'schwer'][r.d]}</p>
+      <p className="pq theme">Nächste Frage: {r.cat}, {STUFEN[r.d]}</p>
       <h2>Aussteigen oder weiter zocken?</h2>
       <button className="go" onClick={() => ask({ t: 'weiter', yes: true })}>Weiter, für {fmt(bid * STEPS[r.stage + 1])} Gewinn</button>
       <button className="ghost wide" onClick={() => ask({ t: 'weiter', yes: false })}>Aussteigen mit {fmt(bid * STEPS[r.stage])} Gewinn</button>
@@ -547,10 +574,10 @@ function Stake({ amt, set, me, min = 0, cap }: { amt: number; set: (n: number) =
 function SelfStake({ v, me, ask }: { v: V; me: View['players'][0]; ask: Ask }) {
   const min = v.r.selfMin
   const [amt, set] = useState(min)
-  if (v.loan) return <><p className="pq theme">{v.r.cat}, {['', 'leicht', 'mittel', 'schwer'][v.r.d]}</p><Loan v={v} ask={ask} /><button className="ghost wide" onClick={() => ask({ t: 'selfStake', amt: 0 })}>Ohne Einsatz antworten</button></>
+  if (v.loan) return <><p className="pq theme">{v.r.cat}, {STUFEN[v.r.d]}</p><Loan v={v} ask={ask} /><button className="ghost wide" onClick={() => ask({ t: 'selfStake', amt: 0 })}>Ohne Einsatz antworten</button></>
   return (
     <>
-      <p className="pq theme">{v.r.cat}, {['', 'leicht', 'mittel', 'schwer'][v.r.d]}</p>
+      <p className="pq theme">{v.r.cat}, {STUFEN[v.r.d]}</p>
       <h2>Wie sicher bist du dir?</h2>
       <p className="hint">Deine Quote: <b>{q1(v.r.quotes[v.you!].yes)}</b>. Richtig bringt Einsatz mal Quote, falsch kostet den Einsatz.</p>
       <Stake amt={Math.max(amt, min)} set={(n) => set(Math.max(min, n))} me={me} min={min} />
@@ -572,7 +599,7 @@ function BetForm({ v, me, ask }: { v: V; me: View['players'][0]; ask: Ask }) {
   const go = useRef<HTMLButtonElement>(null) // kleine Handys: nach der Auswahl zu den Chips rollen
   return (
     <>
-      {r.q ? <p className="pq">{r.q}</p> : <p className="pq theme">{r.kind === 'normal' || r.kind === 'duel' ? `${r.cat}, ${['', 'leicht', 'mittel', 'schwer'][r.d]}` : ROUND[r.kind].name}</p>}
+      {r.q ? <p className="pq">{r.q}</p> : <p className="pq theme">{r.kind === 'normal' || r.kind === 'duel' ? `${r.cat}, ${STUFEN[r.d]}` : ROUND[r.kind].name}</p>}
       {(isSingle(r.kind) || r.kind === 'geier') && <h2>Weiß {nameOf(v, r.who[0])} das?</h2>}
       {r.kind === 'bluff' && <><h2>Was ist die Wahrheit?</h2><p className="hint">Wer sie findet, bekommt Quote {q1(2.5)}. Deine eigene Lüge fehlt in der Liste.</p></>}
       {r.kind === 'near' && <><h2>Wer ist am nächsten dran?</h2><p className="hint">Du selbst zählst bei deiner Wette nicht mit.</p></>}
@@ -611,7 +638,7 @@ function BidForm({ v, me, ask }: { v: V; me: View['players'][0]; ask: Ask }) {
   const [amt, set] = useState(0)
   return (
     <>
-      <p className="pq theme">{v.r.cat}, {['', 'leicht', 'mittel', 'schwer'][v.r.d]}</p>
+      <p className="pq theme">{v.r.cat}, {STUFEN[v.r.d]}</p>
       <h2>Wie viel bietest du?</h2>
       <p className="hint">Das höchste Gebot bekommt die Frage. Richtig bringt <b>{fmt(v.r.prize)}</b> Chips, falsch kostet dein Gebot.</p>
       {v.loan ? <Loan v={v} ask={ask} /> : <Stake amt={amt} set={set} me={me} />}
@@ -627,7 +654,7 @@ function FinalForm({ v, me, ask }: { v: V; me: View['players'][0]; ask: Ask }) {
   const [raw, set] = useState(min), amt = Math.max(min, raw)
   return (
     <>
-      <p className="pq theme">Frage 1: {v.r.cat}, {['', 'leicht', 'mittel', 'schwer'][v.r.d]}</p>
+      <p className="pq theme">Frage 1: {v.r.cat}, {STUFEN[v.r.d]}</p>
       <h2>Wie viel setzt du auf dich?</h2>
       <div className="steps">{[1, 2, 3].map((i) => <span key={i}>{i} richtig<b className="num">+{fmt(amt * STEPS[i])}</b></span>)}</div>
       {v.loan ? <Loan v={v} ask={ask} /> : <Stake amt={amt} set={(n) => set(Math.max(min, n))} me={me} min={min} />}

@@ -1,7 +1,9 @@
+import { funkHost, funkPhone, RELAYS } from './funk'
 
 /**
  * Verbindung zwischen Fernseher und Handys: direkt per WebRTC (Trystero, kostenlose öffentliche
- * Nostr-Relays nur für den Verbindungsaufbau). Es wird nirgends etwas gespeichert.
+ * Nostr-Relays für den Verbindungsaufbau). Klappt das nicht, laufen die Nachrichten verschlüsselt über
+ * dieselben Relays (`funk.ts`, erzwingen mit ?net=funk). Es wird nirgends etwas gespeichert.
  * Läuft das Spiel auf dem eigenen Rechner (Dev-Server), reicht der Server die Nachrichten im WLAN weiter,
  * dann ist gar kein Internet nötig.
  * Mit ?net=local läuft alles über BroadcastChannel: zum Testen in mehreren Tabs desselben Browsers.
@@ -18,6 +20,7 @@ interface Handlers {
 const params = new URLSearchParams(location.search)
 export const LOCAL = params.get('net') === 'local'
 const APP = 'die-quote-v1'
+const STUN = ['', '1', '2'].map((i) => ({ urls: `stun:stun${i}.l.google.com:19302` }))
 
 declare const __LAN__: string
 const HOT = import.meta.hot
@@ -58,7 +61,7 @@ function relay(h: Handlers, post: (m: object) => void): { link: Link; take: (m: 
   return { take, link: { send: (data, to) => say('data', to, data), leave: () => { clearInterval(beat); removeEventListener('pagehide', bye); bye() } } }
 }
 
-export function connect(code: string, h: Handlers): Link {
+export function connect(code: string, h: Handlers, tv = false): Link {
   if (LOCAL) {
     const ch = new BroadcastChannel(APP + code)
     const r = relay(h, (m) => ch.postMessage(m))
@@ -71,18 +74,41 @@ export function connect(code: string, h: Handlers): Link {
     HOT.on('dq', on)
     return { ...r.link, leave: () => { r.link.leave(); HOT.off('dq', on) } }
   }
-  let off = false
-  const ready = import('trystero').then(({ joinRoom }) => {
-    const room = joinRoom({ appId: APP, password: 'dq-' + code }, 'room-' + code)
+  // Nur der Fernseher hört von Anfang an auch auf dem Ersatzweg; ein Handy schaltet ihn dazu, wenn direkt nichts ankommt.
+  const only = params.get('net') === 'funk'
+  let off = false, direct = 0, tried = Date.now()
+  let radio: { send(d: unknown, to?: string): void; leave(): void; has?(id: string): boolean } | null = null
+  if (tv) radio = funkHost(code, h)
+  const ready = only ? null : import('trystero').then(({ joinRoom }) => {
+    const room = joinRoom({ appId: APP, password: 'dq-' + code, relayConfig: { urls: RELAYS, warnOnRelayFailure: false }, rtcConfig: { iceServers: STUN } }, 'room-' + code)
     const action = room.makeAction('d')
-    action.onMessage = (data: unknown, meta: { peerId: string }) => { if (!off) h.onData(data, meta.peerId) }
+    action.onMessage = (data: unknown, meta: { peerId: string }) => {
+      if (off) return
+      if (!tv) {
+        // Nachrichten anderer Handys (Begrüßung an alle) sind kein Lebenszeichen vom Tisch
+        if (!(data as any)?.v && !(data as any)?.err) return
+        direct = Date.now()
+        radio?.leave()
+        radio = null
+      }
+      h.onData(data, meta.peerId)
+    }
     room.onPeerJoin = (id: string) => h.onJoin?.(id)
     room.onPeerLeave = (id: string) => h.onLeave?.(id)
     return { room, action }
   })
+  const watch = tv ? undefined : setInterval(() => {
+    if (!radio && Date.now() - Math.max(direct, tried) > (only ? 0 : direct ? 7000 : 5000)) radio = funkPhone(code, h)
+  }, 500)
+  // Beim Aufwachen des Handys erst der direkten Verbindung wieder Zeit geben
+  const wake = () => { if (!document.hidden) tried = Date.now() }
+  if (!tv) document.addEventListener('visibilitychange', wake)
   return {
-    send: (data, to) => void ready.then(({ action }) => action.send(data as never, (to ? { target: to } : undefined) as never)),
-    leave: () => { off = true; void ready.then(({ room }) => room.leave()) },
+    send: (data, to) => {
+      if (radio && (!tv || !to || radio.has!(to))) radio.send(data, to)
+      if (to !== 'funk' && !(tv && to && radio!.has!(to))) void ready?.then(({ action }) => action.send(data as never, (to ? { target: to } : undefined) as never))
+    },
+    leave: () => { off = true; clearInterval(watch); document.removeEventListener('visibilitychange', wake); radio?.leave(); void ready?.then(({ room }) => room.leave()) },
   }
 }
 

@@ -104,7 +104,8 @@ export const parseLists = (raw: string): List[] => raw.trim().split('\n').map((l
   const [c, d, q, a] = line.split('|')
   return { c, d: Number(d), q, a: a.split('/').map((x) => x.split(';')) }
 })
-export const LISTS = parseLists(RAW.trim() + '\n' + MORE_LISTS.trim())
+/** Im Spiel gelten fünf Stufen: aus 1, 2, 3 wird 1, 3, 5 */
+export const LISTS = parseLists(RAW.trim() + '\n' + MORE_LISTS.trim()).map((x) => ({ ...x, d: x.d * 2 - 1 }))
 
 /** Welcher Eintrag ist gemeint? Erst ganz genau, dann mit Tippfehlern, dann nur der Nachname. −1 = steht nicht drin. */
 export function findIn(l: List, text: string): number {

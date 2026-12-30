@@ -41,20 +41,6 @@ export function bench(): T.Group {
   return g
 }
 
-/** Kleiner Boxring für die Tischplatte */
-export function ropes(): T.Group {
-  const g = new T.Group(), k = new Kit(), mat = std({ color: '#e9e2d0', roughness: 0.95 }), skirt = std({ color: '#a8211c', roughness: 0.8 }), post = std({ color: '#2b2e36', metalness: 0.6, roughness: 0.4 }), W = 0.8, D = 0.52
-  k.add(box(W * 2 + 0.08, 0.05, D * 2 + 0.08, 0.015), skirt, [0, 0.025, 0]).add(box(W * 2, 0.012, D * 2, 0.005), mat, [0, 0.054, 0])
-  const pad = [std({ color: '#c8281f', roughness: 0.5 }), std({ color: '#2459a8', roughness: 0.5 })], white = std({ color: '#fffaf0', roughness: 0.5 })
-  for (const x of [-1, 1]) for (const z of [-1, 1]) k.add(cyl(0.02, 0.02, 0.48, 14), post, [x * W, 0.27, z * D]).add(box(0.055, 0.3, 0.055, 0.02), x < 0 ? pad[0] : pad[1], [x * W, 0.33, z * D]).add(ball(0.026, 12), white, [x * W, 0.52, z * D])
-  ;[0.21, 0.33, 0.45].forEach((y, i) => {
-    const c = [pad[1], white, pad[0]][i]
-    for (const z of [-1, 1]) k.add(cyl(0.0085, 0.0085, W * 2, 8), c, [0, y, z * D], [0, 0, Math.PI / 2])
-    for (const x of [-1, 1]) k.add(cyl(0.0085, 0.0085, D * 2, 8), c, [x * W, y, 0], [Math.PI / 2, 0, 0])
-  })
-  k.build(g)
-  return g
-}
 
 /** Koffer vom Schwarzmarkt: öffnet sich zur Kamera hin. Darin Geldbündel oder eine tickende Bombe. */
 export function briefcase() {

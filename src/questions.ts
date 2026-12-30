@@ -1,11 +1,15 @@
 import { MORE } from './questions2'
 import { MORE3 } from './questions3'
 import { BLOCKS } from './fragen'
+import { adjust } from './fragen/schwer'
 import { read } from './fragen/lies'
 import { sort } from './fragen/sorten'
+import { stage } from './fragen/stufen'
+import NEW from './fragen/neu3'
 
 /**
  * Fragen. Format je Zeile: Schwierigkeit|Frage|Antwort;erlaubte Variante;…
+ * Dies ist die alte Zählung 1 bis 3, `fragen/stufen.ts` macht daraus die fünf Stufen im Spiel.
  * 1 = gehört zur Allgemeinbildung, 2 = kann man wissen, 3 = schwer. Nichts, was jedes Kleinkind weiß („Wie viele Beine hat ein Pferd?“).
  * Vierter Teil: falsche Auswahlmöglichkeiten („x;y;z“) oder bei Schätzfragen die erlaubte Abweichung („~10“).
  * Fünfter Teil „+“: Die Frage versteht man auch ohne die Auswahl, sie taugt für die Bluff-Runde.
@@ -33,6 +37,10 @@ export const CATS: Record<string, string> = {
   autos: 'Autos', motor: 'Motorsport', fussball: 'Fußball', sport: 'Sport', musik: 'Musik', rap: 'Rap & Hip-Hop', deutsch: 'Deutsche Musik',
   film: 'Filme', serien: 'Serien & Shows', trick: 'Zeichentrick & Disney', marvel: 'Superhelden', games: 'Videospiele', netz: 'Internet', nostalgie: 'Kindheit & 90er',
   essen: 'Essen', trinken: 'Trinken', spiele: 'Karten- & Brettspiele',
+  flaggen: 'Flaggen', zitate: 'Filmzitate', luft: 'Flugzeuge & Schiffe', verkehr: 'Straßenverkehr', recht: 'Recht & Gesetz', krimi: 'Gangster & Krimi', rekorde: 'Rekorde', urlaub: 'Reisen & Urlaub', werkzeug: 'Heimwerken',
+  feste: 'Feste & Bräuche', gruender: 'Firmen & Gründer', dino: 'Dinos & Urzeit', fitness: 'Fitness', wetter: 'Wetter', usa: 'USA', ussport: 'US-Sport', kampf: 'Kampfsport & Wrestling',
+  anime: 'Anime & Manga', militaer: 'Krieg & Militär', skandal: 'Skandale & Betrug', luxus: 'Luxus & Uhren', zocken: 'Poker & Casino', psycho: 'Psychologie', medizin: 'Medizin', spion: 'Spione & Geheimdienste',
+  kurios: 'Kurioses', dach: 'Österreich & Schweiz', adel: 'Könige & Adel', denker: 'Philosophen & Denker', comedy: 'Comedy', kata: 'Katastrophen', feiern: 'Festivals & Clubs',
   falle: 'Klingt leicht', emoji: 'Emoji-Rätsel', stimmts: 'Stimmt’s?', schaetz: 'Schätzfrage',
 }
 
@@ -397,4 +405,4 @@ function line(c: string, text: string): Question {
   return x ? { ...base, opts: x.split(';'), free: plus === '+' } : base
 }
 const OLD = [RAW, MORE, MORE3].flatMap((x) => Object.entries(x)).flatMap(([c, block]) => block.trim().split('\n').map((x) => line(c, x)))
-export const QUESTIONS: Question[] = [...OLD, ...BLOCKS.flatMap((b) => read(b, line))].map(sort)
+export const QUESTIONS: Question[] = adjust([...OLD, ...BLOCKS.flatMap((b) => read(b, line))]).map(sort).map(stage).concat(read(NEW, line))

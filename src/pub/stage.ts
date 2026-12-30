@@ -1,11 +1,14 @@
 import * as T from 'three'
+import { Glow } from './glow'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
-import { answering, donAt, VISITS, elected, isSingle, isSolo, dummTurn, BOX, climbing, extraOf, hidden, questionVisible, ranking, rough, HALF, halfOrder, type State } from '../engine'
+import { answering, rivals, donAt, VISITS, elected, isSingle, isSolo, dummTurn, climbing, extraOf, hidden, questionVisible, ranking, rough, HALF, halfOrder, type State } from '../engine'
+import { now } from '../host'
 import { CH, chipGeo, chipMat, CR } from './chips'
 import { Casino, fieldAt } from './casino'
+import { Blaze } from './fire'
 import { Dynamite } from './dynamite'
-import { BANK, chair, CROUPIER, DON, ELSTER, Figure, KUCKUCK, POLIZEI, RICHTER, SHERIFF, STORCH, UHU, WIRT, type Mood } from './figures'
-import { bench, briefcase, cage, ropes } from './furniture'
+import { BANK, chair, CROUPIER, DON, ELSTER, FEUER, BOESE, HELD, Figure, KONDOR, KUCKUCK, PAPAGEI, POLIZEI, RICHTER, SHERIFF, SPATZ, STORCH, UHU, WIRT, type Bit, type Mood } from './figures'
+import { bench, briefcase, cage } from './furniture'
 import { handValue } from '../casino'
 import { ball, canvasTex, cyl, Kit, lathe, std, wood } from './kit'
 import { buildRoom, FELT_R, TOP_Y } from './room'
@@ -15,14 +18,27 @@ const ease = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x))
 
 const featherGeo = new T.SphereGeometry(1, 12, 10).scale(0.017, 0.062, 0.0035)
-const featherMats = ['#d8553a', '#2f78c4', '#f6c544', '#8a62c6', '#20ac9d', '#f67fab', '#62a045', '#3a3e4c', '#fffaf0', '#7a5638', '#e9e6df', '#25262f', '#b5301f', '#6b4022', '#1c2440', '#3a2f3c', '#f3efe6', '#8a6038', '#d02f35', '#eef1f4', '#8f9a72', '#2b2740', '#8d9bb0', '#1d2230', '#8a5a30', '#3d4654', '#75879c', '#fbf8f0'].map((color) => std({ color, roughness: 0.9 }))
+const featherMats = ['#d8553a', '#2f78c4', '#f6c544', '#8a62c6', '#20ac9d', '#f67fab', '#62a045', '#3a3e4c', '#fffaf0', '#7a5638', '#e9e6df', '#25262f', '#b5301f', '#6b4022', '#1c2440', '#3a2f3c', '#f3efe6', '#8a6038', '#d02f35', '#eef1f4', '#8f9a72', '#2b2740', '#8d9bb0', '#1d2230', '#8a5a30', '#3d4654', '#75879c', '#fbf8f0', '#2b2a33', '#35a845', '#8f5a30', '#fbfaf5', '#e8a262', '#17a866', '#25262f', '#8291a6', '#1490cc', '#ee7422', '#b09f8a', '#262530', '#5a4336', '#8b8f9c'].map((color) => std({ color, roughness: 0.9 }))
 
+const MUG = [-0.38, TOP_Y, 0.94] as const
+/** Was Wartende treiben, je nach Lage */
+const MOODY: Record<'party' | 'placed' | 'bored' | 'polite', Bit[]> = {
+  party: ['groove', 'groove', 'groove', 'sip', 'sip', 'toast', 'coin', 'coin', 'stretch', 'preen', 'puff', 'giggle', 'scratch', 'sneeze', 'around'],
+  placed: ['smug', 'smug', 'coin', 'coin', 'sip', 'sip', 'wring', 'preen', 'nod', 'groove', 'puff', 'around'],
+  bored: ['tap', 'tap', 'drum', 'drum', 'doze', 'yawn', 'around', 'sip', 'sip', 'scratch', 'preen', 'peek', 'stretch', 'sneeze'],
+  polite: ['around', 'preen', 'sip', 'scratch', 'nod', 'puff', 'coin'],
+}
+/** Reaktion der Runde, wenn eine Phase beginnt (zufällig eine je Vogel, leicht versetzt) */
+const REACT: Partial<Record<State['phase'], Bit[]>> = {
+  boom: ['duck', 'hide', 'gasp'], shot: ['hide', 'duck', 'gasp'], bank: ['around', 'duck', 'gasp'], razzia: ['gasp', 'duck'], elster: ['gasp', 'around'], testament: ['gasp', 'duck'],
+  hochzeit: ['clap', 'clap', 'sob'], zeche: ['toast', 'clap', 'groove'], lift: ['around', 'gasp', 'wring'], uhu: ['gasp', 'around'], koffer: ['around', 'peek'], halbzeit: ['clap', 'clap', 'toast'], stoss: ['wring'],
+}
 /** Besetzung des Titelbilds */
 const CAST = [8, 15, 5, 0, 16, 2, 4, 7, 18, 19]
 
 interface Fly { mesh: T.Mesh; from: T.Vector3; to: T.Vector3; t: number; dur: number; arc: number; spin: T.Vector3; done: () => void }
-interface Seat { id: string; fig: Figure; group: T.Group; dir: T.Vector3; angle: number; stack: T.InstancedMesh; chips: number; buzzer: T.Group; lamp: T.MeshStandardMaterial }
-type Shot = 'intro' | 'chase' | 'lobby' | 'wide' | 'close' | 'duo' | 'top' | 'pot' | 'pay' | 'final' | 'lift' | 'gun' | 'visit' | 'boss' | 'iron' | 'bullet' | 'ring' | 'enter' | 'dealer' | 'wheel' | 'bank21' | 'brawl' | 'court' | 'seer' | 'jail'
+interface Seat { id: string; fig: Figure; group: T.Group; dir: T.Vector3; angle: number; stack: T.InstancedMesh; chips: number; buzzer: T.Group; lamp: T.MeshStandardMaterial; mug: T.Object3D }
+type Shot = 'intro' | 'chase' | 'lobby' | 'wide' | 'close' | 'duo' | 'top' | 'pot' | 'pay' | 'final' | 'lift' | 'gun' | 'visit' | 'boss' | 'iron' | 'bullet' | 'ring' | 'enter' | 'dealer' | 'wheel' | 'bank21' | 'brawl' | 'crash' | 'duel' | 'court' | 'seer' | 'jail' | 'entry' | 'sky'
 
 const seatAngle = (i: number, n: number) => {
   // Alle gleich weit auseinander, und nie sitzt jemand genau vor der Kamera (Winkel π)
@@ -34,7 +50,7 @@ export class Stage {
   plates = new Map<string, HTMLElement>()
   onLifted = () => {}
   onClink = () => {}
-  onSound: (name: 'pump' | 'bang' | 'cash' | 'don' | 'sheriff' | 'click' | 'pour' | 'twirl' | 'cock' | 'revolver' | 'whizz' | 'thud' | 'pin' | 'toss' | 'beep' | 'boom' | 'pop' | 'rattle' | 'card' | 'punch' | 'siren' | 'gavel' | 'gong' | 'clang' | 'magic' | 'sneak' | 'ding' | 'bells' | 'ticking') => void = () => {}
+  onSound: (name: 'step' | 'pump' | 'chirp' | 'bang' | 'cash' | 'don' | 'sheriff' | 'click' | 'pour' | 'twirl' | 'cock' | 'revolver' | 'whizz' | 'thud' | 'pin' | 'toss' | 'beep' | 'boom' | 'pop' | 'rattle' | 'card' | 'punch' | 'siren' | 'gavel' | 'gong' | 'clang' | 'magic' | 'sneak' | 'ding' | 'bells' | 'ticking' | 'squawk' | 'ignite' | 'hiss' | 'smash') => void = () => {}
   private gl: T.WebGLRenderer
   private scene = new T.Scene()
   private cam = new T.PerspectiveCamera(45, 16 / 9, 0.05, 40)
@@ -68,17 +84,18 @@ export class Stage {
     this.gl.toneMappingExposure = 1.05
     this.gl.shadowMap.enabled = true
     this.gl.shadowMap.type = T.PCFShadowMap
-    this.gl.setPixelRatio(Math.min(devicePixelRatio, 1.5))
     const pm = new T.PMREMGenerator(this.gl)
     this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture
-    this.scene.environmentIntensity = 0.28
+    this.scene.environmentIntensity = 0.32
     pm.dispose()
     this.scene.background = new T.Color('#120b07')
     this.bomb = new Dynamite(this.scene)
+    this.blaze = new Blaze(this.scene)
     this.casino = new Casino(this.scene)
     this.room = buildRoom(this.scene)
+    this.glow = new Glow(this.gl, this.scene, this.cam)
     this.buildPot()
-    this.scene.add(this.flash, this.glare)
+    this.scene.add(this.flash, this.glare, this.rim)
     this.star.visible = false
     this.scene.add(this.star)
     this.casino.onTick = () => this.onSound(this.casino.open === 'roulette' ? 'rattle' : 'card')
@@ -93,7 +110,9 @@ export class Stage {
     this.frame = this.frame.bind(this)
     this.raf = requestAnimationFrame(this.frame)
   }
+  private glow: Glow
   dispose() {
+    this.glow.dispose()
     cancelAnimationFrame(this.raf)
     this.ro.disconnect()
     this.gl.dispose()
@@ -101,7 +120,10 @@ export class Stage {
   private resize() {
     const p = this.canvas.parentElement!
     const w = p.clientWidth || 1, h = p.clientHeight || 1
+    // höchstens so viele Bildpunkte wie Full HD, bei schwacher Grafik weniger
+    this.gl.setPixelRatio(Math.min(devicePixelRatio, 1.5, Math.sqrt(2.1e6 / (w * h))) * this.detail)
     this.gl.setSize(w, h, false)
+    this.glow.size(w, h)
     this.cam.aspect = w / h
     this.cam.updateProjectionMatrix()
   }
@@ -147,15 +169,19 @@ export class Stage {
         stack.castShadow = stack.receiveShadow = true
         stack.count = 0
         stack.frustumCulled = false
-        group.add(chair(), fig.root, buzzer, stack, this.pint(i))
+        const mug = this.pint(i)
+        fig.serve(mug)
+        group.add(chair(), fig.root, buzzer, stack, mug)
         this.scene.add(group)
-        x = { id: p.id, fig, group, dir: v(), angle: NaN, stack, chips: -1, buzzer, lamp }
+        x = { id: p.id, fig, group, dir: v(), angle: NaN, stack, chips: -1, buzzer, lamp, mug }
         this.seats.push(x)
         fig.set('wave')
       } else if (x.fig.kind !== p.color) {
         x.group.remove(x.fig.root)
         x.fig = new Figure(p.color)
         x.fig.set('wave')
+        x.mug.position.set(...MUG)
+        x.fig.serve(x.mug)
         x.group.add(x.fig.root)
         x.stack.material = chipMat(p.color)
       }
@@ -176,10 +202,10 @@ export class Stage {
     const stout = i % 3 !== 1
     k.add(lathe([[0, 0.006], [0.036, 0.006], [0.044, 0.13], [0, 0.13]], 24), std({ color: stout ? '#1b0c07' : '#c9791b', roughness: 0.16, emissive: stout ? '#000' : '#7a3c00', emissiveIntensity: 0.5 }))
     k.add(lathe([[0, 0.13], [0.044, 0.13], [0.0465, 0.152], [0.03, 0.159], [0, 0.16]], 24), std({ color: '#f5e7c8', roughness: 0.9 }))
-    k.add(lathe([[0, 0], [0.039, 0], [0.051, 0.168], [0.049, 0.168], [0.038, 0.006], [0, 0.006]], 28), std({ color: '#e9f2ee', roughness: 0.05, transparent: true, opacity: 0.24, depthWrite: false }))
+    k.add(lathe([[0, 0], [0.039, 0], [0.051, 0.168], [0.049, 0.168], [0.038, 0.006], [0, 0.006]], 28), std({ color: '#e9f2ee', roughness: 0.05, transparent: true, opacity: 0.09, depthWrite: false }))
     const g = new T.Group()
     k.build(g, true, false)
-    g.position.set(-0.38, TOP_Y, 0.94)
+    g.position.set(...MUG)
     return g
   }
   /** Offener Kontostand als Türmchen vor dem Spieler */
@@ -275,10 +301,13 @@ export class Stage {
       if (r.kind === 'normal' && r.selfStake !== null && !['stake', 'quote'].includes(s.phase)) want.push([r.who[0], rough(r.selfStake, s.lvl)])
       if (['bet', 'lift'].includes(s.phase)) for (const [id, level] of want) if (!this.thrown.has(id)) {
         this.thrown.add(id)
+        // Nach dem Setzen: zufrieden, siegessicher oder schon wieder unsicher
+        if (Math.random() < 0.6) this.after(1.7, () => this.bit(id, ['smug', 'nod', 'wring', 'sip', 'coin']))
         if (level) this.waiting.push({ id, level })
       }
     }
-    if (fresh) this.enter(s)
+    if (fresh) { this.enter(s); this.react(s) }
+    if (s.phase === 'bet' && s.papagei?.at && this.told !== s.idx) this.squawk(s)
     this.hands(s, fresh)
     this.pass(s)
     this.moods(s)
@@ -303,14 +332,14 @@ export class Stage {
     const single = !!r && isSolo(r.kind) && !!who
     const extra = extraOf(s) || ['runde', 'halbzeit'].includes(s.phase)
     const call = !extra && !!r && VISITS.includes(r.kind) && s.phase !== 'bank'
-    if (s.phase !== 'bank' && !s.casino && !s.bar && !s.elster && !s.uhu?.open && !s.koffer && !s.ehe?.open && !(call && ['title', 'karte', 'quote', 'bet', 'lift', 'answer', 'reveal', 'shot'].includes(s.phase))) this.sendHome()
+    if (s.phase !== 'bank' && !s.casino && !s.bar && !s.elster && !s.uhu?.open && !s.koffer && !s.ehe?.open && !s.testament && !(s.spatz && s.phase !== 'payout') && !(call && ['title', 'karte', 'quote', 'bet', 'lift', 'answer', 'reveal', 'shot'].includes(s.phase))) this.sendHome()
     if (!s.casino && this.casino.hide()) { this.smoke(v(0, 1, 0), 14, 0.2); this.onSound('pop'); this.sweep() }
     if (!s.kampf) this.clearRing()
     this.prison(s)
     if (!s.koffer && this.suitcase) { this.suitcase.g.removeFromParent(); this.suitcase = null }
     if (call && this.call(s)) return
     switch (s.phase) {
-      case 'lobby': return at('lobby', [], 2.2)
+      case 'lobby': this.told = -1; return at('lobby', [], 2.2)
       case 'title':
         if (single) { this.seat(who)?.fig.set('wave'); return at('close', [who]) }
         return at('wide', [], 1.8)
@@ -335,6 +364,7 @@ export class Stage {
       case 'razzia': case 'verhoer': case 'kaefig': return this.raid(s)
       case 'koffer': case 'auf': return this.smuggle(s)
       case 'hochzeit': case 'scheidung': return this.wedding(s)
+      case 'testament': case 'erbe': case 'siegel': case 'erbt': return this.ghost(s)
       case 'lie': case 'poll': return at('top')
       case 'bid': return at('wide')
       case 'sold': return at('close', [who])
@@ -343,7 +373,7 @@ export class Stage {
         const q = questionVisible(s) && r!.kind !== 'bluff'
         const seq = s.seq
         if (r!.kind === 'bluff') at('pay')
-        else if (q) { at('top'); this.after(6, () => this.s?.seq === seq && this.s.phase === 'bet' ? at('pot') : undefined) } else at('pot')
+        else if (q) { at('top'); this.after(6, () => this.s?.seq === seq && this.s.phase === 'bet' && this.told !== s.idx ? at('pot') : undefined) } else at('pot')
         this.after(q ? 5.6 : 0.7, () => { if (this.s?.seq === seq && this.s.phase === 'bet') this.potDown() })
         return
       }
@@ -353,6 +383,7 @@ export class Stage {
         return at('close', [r!.buzzed ?? who], r!.buzzed ? 0.8 : 1.5)
       case 'buzz': return at('top', [], 1.3)
       case 'reveal':
+        if (s.spatz && !r!.ok[who]) return this.dust(s)
         if (['all', 'near', 'geier', 'bluff', 'wer', 'finale'].includes(r!.kind)) return at('pay')
         if (single) return at('close', [who])
         return r!.winner ? at('close', [r!.winner]) : at('wide')
@@ -376,6 +407,7 @@ export class Stage {
         if (full) this.after(3.6, () => this.potUp())
         return
       }
+      case 'dreck': case 'stoss': case 'schnapp': return this.dust(s)
       case 'say': return at('close', [dummTurn(s)], 1.1)
       case 'judge': return
       case 'vote': return at('wide')
@@ -392,6 +424,7 @@ export class Stage {
         this.after(0.5, () => this.onSound('pump'))
         return at('close', [s.gun!.by], 1.1)
       }
+      case 'wurf': case 'brand': case 'loeschen': return this.molotov(s)
       case 'shot': return this.shoot(s.gun!.by, s.gun!.at!, s.gun!.amt)
       case 'bank': return this.visit(s)
       case 'granate': return this.dropNade(s)
@@ -435,7 +468,7 @@ export class Stage {
         if (s.phase === 'reveal' && mine && isSingle(r.kind)) {
           const ok = r.ok[p.id], seq = s.seq
           if (this.revealed === seq) m = ok ? 'cheer' : 'sad'
-          else if (this.revealing !== seq) { this.revealing = seq; this.after(1.6, () => { this.revealed = seq; if (this.s?.seq === seq) this.moods(this.s) }) }
+          else if (this.revealing !== seq) { this.revealing = seq; this.after(1.6, () => { this.revealed = seq; if (this.s?.seq === seq) { this.moods(this.s); this.verdict(this.s, p.id, !!ok) } }) }
         }
         if (s.phase === 'answer' && r.buzzed === p.id && this.buzzedSeq !== s.seq) { this.buzzedSeq = s.seq; this.seat(p.id)?.fig.buzz() }
       }
@@ -456,6 +489,14 @@ export class Stage {
       if (s.phase === 'koffer') m = p.id === s.koffer!.at ? 'think' : 'idle'
       if (s.phase === 'auf') m = this.billed !== s.seq ? 'nervous' : p.id !== s.koffer!.at ? 'idle' : s.koffer!.money === s.koffer!.take ? 'cheer' : s.koffer!.take ? 'idle' : 'sad'
       if (s.ehe?.open && s.phase !== 'karte') m = s.phase === 'hochzeit' ? 'cheer' : !s.ehe.who.includes(p.id) ? 'idle' : (s.ehe.amt > 0) === (p.id === s.ehe.who[1]) && s.ehe.amt ? 'cheer' : s.ehe.amt ? 'sad' : 'idle'
+      if (s.phase === 'testament') m = 'nervous'
+      if (s.phase === 'erbe') m = s.testament!.picks[p.id]?.[s.testament!.no] ? 'idle' : 'think'
+      if (s.phase === 'siegel') m = s.testament!.picks[p.id]?.[s.testament!.no]?.text === s.testament!.qs[s.testament!.no].a[0] ? 'cheer' : 'sad'
+      if (s.phase === 'erbt') m = this.billed !== s.seq ? 'nervous' : s.testament!.heir === p.id ? 'cheer' : 'sad'
+      if (s.phase === 'dreck' && r) m = r.who[0] === p.id ? 'sad' : 'idle'
+      if (s.phase === 'stoss') m = rivals(s).includes(p.id) ? 'ready' : 'sad'
+      if (s.phase === 'schnapp') m = s.spatz!.at === p.id ? 'think' : r!.who[0] === p.id ? 'sad' : 'nervous'
+      if (s.phase === 'reveal' && s.spatz && r && !r.ok[r.who[0]]) m = s.spatz.win === p.id && this.billed === s.seq ? 'cheer' : r.who[0] === p.id || s.spatz.said.some((x) => x.pid === p.id) ? 'sad' : 'idle'
       if (s.phase === 'halbzeit') m = this.passing !== p.id ? 'idle' : halfOrder(s).at(-1) === p.id ? 'cheer' : halfOrder(s)[0] === p.id ? 'sad' : 'wave'
       if (s.phase === 'tresen') m = s.bar!.by === p.id ? 'think' : 'nervous'
       if (s.phase === 'zeche') m = this.billed !== s.seq ? (s.bar!.at === p.id ? 'nervous' : 'idle') : s.bar!.at === p.id ? 'sad' : s.bar!.by === p.id ? 'cheer' : 'idle'
@@ -463,6 +504,9 @@ export class Stage {
       if (s.phase === 'aim' && s.gun?.by !== p.id) m = 'nervous'
       if (s.phase === 'shot') m = s.gun?.at === p.id ? (this.bang ? 'idle' : 'nervous') : 'idle'
       if (r?.kind === 'don' && ['title', 'reveal'].includes(s.phase)) m = this.marked.get(p.id) === s.idx ? 'idle' : 'nervous'
+      if (s.phase === 'wurf') m = s.molo!.by === p.id ? 'idle' : 'nervous'
+      if (s.phase === 'brand') m = this.billed !== s.seq ? 'nervous' : p.id === s.molo!.by ? 'cheer' : p.id === s.molo!.at ? 'nervous' : 'idle'
+      if (s.phase === 'loeschen') m = p.id !== s.flame!.pid ? 'idle' : this.billed !== s.seq ? 'nervous' : s.flame!.saved ? 'cheer' : 'sad'
       if (s.phase === 'granate') m = 'nervous'
       if (s.phase === 'heiss') m = s.nade!.at === p.id ? 'hot' : 'nervous'
       if (s.phase === 'boom') m = s.nade!.at === p.id ? 'idle' : this.laugh === s.seq ? 'cheer' : 'nervous'
@@ -483,6 +527,7 @@ export class Stage {
     this.shot = { kind, ids }
     this.cut = 0
     this.cutDur = dur
+    this.since = 0
   }
   private target(): { p: T.Vector3; look: T.Vector3; fov: number } {
     const t = this.t
@@ -535,6 +580,19 @@ export class Stage {
       }
       // Auftritt durch die Tür: von unten, der Besucher kommt auf die Kamera zu
       case 'boss': return { p: v(0.35 + Math.sin(t * 0.3) * 0.05, 1.12, 0.45), look: v(0, 1.45, 2.6), fov: 47 }
+      // Großer Auftritt durch die Tür: erst nur die Füße im Nebel, dann fährt die Kamera am Körper hoch und weicht über den Tisch zurück
+      case 'entry': {
+        const g = this.guest && !this.guest.gone ? this.guest.group.position : this.cops[0]?.group.position ?? v(0, 0, 3), z = Math.max(2.4, g.z), k = ease(clamp01((this.since - 0.75) / 1.6)), e = this.guest && !this.guest.gone ? this.guest.fig.headWorld().y : 1.5
+        const a = v(0.5, 0.2, 2.9), b = v(Math.sin(t * 0.3) * 0.05, 1.28, this.guest && !this.guest.gone ? 1.62 : 1.72)
+        const p = a.lerp(b, k)
+        p.y += Math.sin(k * Math.PI) * 0.45
+        return { p, look: v(0, 0.28, z).lerp(v(0, e - 0.05, z - 0.1), k), fov: 52 + k * 10 }
+      }
+      // Einflug: aus der Tischmitte dem Vogel hinterher
+      case 'sky': {
+        const d = this.guest ? v(Math.sin(this.guest.a), 0, -Math.cos(this.guest.a)) : v(0, 0, -1)
+        return { p: d.multiplyScalar(-1.0).setY(1.62), look: this.track.clone().setY(this.track.y - (this.guest?.kind === PAPAGEI ? 0.55 : 0)), fov: 60 }
+      }
       // Über den Lauf auf das grimmige Gesicht
       case 'iron': {
         if (!this.guest) break
@@ -561,15 +619,24 @@ export class Stage {
       }
       case 'dealer': {
         const back = this.seats.some((q) => Math.abs(q.angle) > 1.7)
-        return { p: v(Math.sin(t * 0.22) * 0.3, back ? 3.0 : 2.5, back ? 3.0 : 2.65), look: v(0, back ? 0.84 : 0.98, -0.18), fov: back ? 52 : 50 }
+        // Das Casino eröffnet mit einem Schwenk von hoch oben
+        const up = this.s?.phase === 'roulette' || this.s?.phase === 'karten' ? 1 - ease(clamp01(this.since / 3)) : 0, w = up * 1.1
+        const r = (back ? 3.0 : 2.65) - up * 0.9
+        return { p: v(Math.sin(t * 0.22) * 0.3 * (1 - up) + Math.sin(w) * r, (back ? 3.0 : 2.5) + up * 0.55, Math.cos(w) * r), look: v(0, back ? 0.84 : 0.98, -0.18), fov: back ? 52 : 50 }
       }
       case 'wheel': { const k = clamp01(this.hold / 5.5); return { p: v(0.55 - k * 0.5 + Math.sin(t * 0.3) * 0.05, 1.95 - k * 0.22, 0.95 - k * 0.3), look: v(0, TOP_Y + 0.03, -0.14), fov: 46 } }
-      case 'brawl': return { p: v(Math.sin(t * 0.35) * 0.4, 2.0, 2.45), look: v(0, 1.12, -0.1), fov: 46 }
+      // Blick vom Tisch auf beide Fenster, kurz bevor es kracht
+      case 'crash': return { p: v(-0.9 + clamp01(this.hold / 3) * 0.35, 2.15, 0.25), look: v(5, 2.0, 0), fov: 50 }
+      // Tief am Tischrand, kreist um die Kämpfer
+      case 'duel': { const a = -Math.sin(t * 0.7) * 0.75; return { p: v(Math.sin(a) * 1.5, 2.12 + Math.sin(t * 0.6) * 0.1, Math.cos(a) * 1.5), look: v(0, 1.36, 0), fov: 58 } }
+      case 'brawl': return { p: v(Math.sin(t * 0.35) * 0.22, 2.2, 1.6), look: v(0, 1.36, 0), fov: 60 }
       // Vor dem Richter oder dem Wahrsager: aus der Tischmitte hinauf
       case 'court': case 'seer': {
         const g = this.guest, d = g ? v(Math.sin(g.a), 0, -Math.cos(g.a)) : v(0, 0, -1), court = this.shot.kind === 'court'
         const back = this.seats.some((q) => Math.abs(q.angle) > 1.7) ? 0.35 : 0
-        return { p: d.clone().multiplyScalar(court ? -1.15 : -0.75 - back * 0.5).add(v(Math.sin(t * 0.25) * 0.12, (court ? 1.95 : 1.75) + back * 0.4, 0)), look: d.clone().multiplyScalar(g?.r ?? 2).setY(court ? 1.5 : 1.22), fov: court ? 46 : 47 }
+        // langsame Fahrt auf den Besucher zu
+        const push = ease(clamp01(this.since / 7)) * 0.3
+        return { p: d.clone().multiplyScalar((court ? -1.15 : -0.75 - back * 0.5) + push).add(v(Math.sin(t * 0.25) * 0.12, (court ? 1.95 : 1.75) + back * 0.4, 0)), look: d.clone().multiplyScalar(g?.r ?? 2).setY(court ? 1.5 : 1.22), fov: court ? 46 : 47 }
       }
       case 'jail': {
         if (!x) break
@@ -595,6 +662,10 @@ export class Stage {
     }
   }
   private hold = 0
+  /** Sekunden seit dem Wechsel auf diese Einstellung */
+  private since = 0
+  /** Geglätteter Blickpunkt, wenn die Kamera einem Vogel im Flug folgt */
+  private track = v()
   /** Sekunden seit Beginn der Kamerafahrt am Rundenstart */
   private flight0 = 0
   private flyIn(s: State) {
@@ -610,9 +681,11 @@ export class Stage {
     if (was < 1) this.hold = 0
     else this.hold += dt
     // die Verfolgerkamera steht in der Tischmitte, genau da, wo der Topf hängt
-    if (['chase', 'gun', 'visit', 'boss', 'iron', 'bullet', 'ring', 'enter', 'dealer', 'wheel', 'bank21', 'brawl', 'court', 'seer', 'jail'].includes(this.shot.kind) || (this.shot.kind === 'close' && this.s?.phase === 'aim')) this.rig.visible = false
+    if (['chase', 'gun', 'visit', 'boss', 'entry', 'sky', 'iron', 'bullet', 'ring', 'enter', 'dealer', 'wheel', 'bank21', 'brawl', 'crash', 'duel', 'court', 'seer', 'jail'].includes(this.shot.kind) || (this.shot.kind === 'close' && this.s?.phase === 'aim')) this.rig.visible = false
     else if (this.potState !== 'away' && this.cut > 0.6) this.rig.visible = true
     this.flight0 += dt
+    this.since += dt
+    if (this.shot.kind === 'sky' && this.guest) this.track.lerp(this.guest.group.position.clone().add(v(0, 1.15, 0)), this.since < 0.05 ? 1 : 1 - Math.exp(-dt * 7))
     const g = this.target()
     const m = new T.Matrix4().lookAt(g.p, g.look, v(0, 1, 0))
     const q = new T.Quaternion().setFromRotationMatrix(m)
@@ -633,16 +706,29 @@ export class Stage {
   }
 
   // ---------- Bild für Bild ----------
+  private avg = 0.016
+  private detail = 1
+  /** Schwache Grafik: erst die Auflösung etwas senken, dann das Kinobild abschalten, statt zu ruckeln */
+  private pace(raw: number) {
+    if (raw > 0.2) return
+    this.avg += (raw - this.avg) * 0.02
+    this.slow = this.avg > 0.0235 ? this.slow + raw : 0
+    if (this.slow < 1.6) return
+    this.slow = 0
+    this.avg = 0.016
+    if (this.detail > 0.72) this.detail *= 0.85
+    else if (this.glow.on) this.glow.on = false
+    else if (this.detail > 0.5) this.detail *= 0.85
+    else return
+    this.resize()
+  }
   private frame(now: number) {
     this.raf = requestAnimationFrame(this.frame)
     const raw = (now - this.last) / 1000
     this.last = now
     const dt = Math.min(0.05, Math.max(0.001, raw))
     this.t += Math.min(raw, 0.25)
-    // Schwache Grafik: Auflösung senken statt ruckeln
-    if (raw < 0.2) this.slow += ((raw > 0.03 ? 1 : -0.4) - this.slow * 0.004) * 0.02
-    if (this.slow > 1.5 && this.gl.getPixelRatio() > 0.8) { this.gl.setPixelRatio(this.gl.getPixelRatio() * 0.8); this.resize(); this.slow = 0 }
-    if (this.slow < 0) this.slow = 0
+    this.pace(raw)
 
     const due = this.later.filter((x) => x.at <= this.t)
     this.later = this.later.filter((x) => x.at > this.t)
@@ -681,6 +767,7 @@ export class Stage {
     this.slugs(dt)
     this.hotPotato(dt)
     this.bomb.update(dt)
+    this.burn(dt)
     this.casino.update(dt)
     this.puff(dt)
     this.drift(dt)
@@ -691,7 +778,7 @@ export class Stage {
     // echte Zeit: auch wenn der Rechner kurz stockt, kommt die Kamera pünktlich an
     this.camera(Math.min(0.5, Math.max(0.001, raw)))
     this.room.update(this.t, this.cam.position.y)
-    this.gl.render(this.scene, this.cam)
+    this.glow.render()
     this.placePlates()
   }
   private busyUntil = 0
@@ -710,7 +797,53 @@ export class Stage {
     this.demo = false
     for (const x of this.seats) this.feathers(x.fig.kind, x.fig.headWorld().setY(1.3), 8)
   }
+  /** Eine zufällige Einlage aus der Auswahl, sofern der Vogel gerade nichts Wichtigeres tut */
+  private bit(id: string, from: Bit[], side?: number) {
+    const f = this.seat(id)?.fig
+    if (f && ['idle', 'think', 'nervous', 'ready'].includes(f.mood) && !f.armed) f.play(from[Math.floor(Math.random() * from.length)], side)
+  }
+  private react(s: State) {
+    if (s.phase === 'dreck') return this.seats.forEach((x) => x.id !== s.r!.who[0] && this.after(0.3 + Math.random() * 0.9, () => this.bit(x.id, ['giggle', 'point', 'spark', 'spark', 'wring'])))
+    if (s.phase === 'stoss' && s.spatz?.said.length) return this.seats.forEach((x) => this.after(0.1 + Math.random() * 0.4, () => this.bit(x.id, ['giggle', 'gasp', 'spark'])))
+    const bits = REACT[s.phase]
+    if (bits) for (const x of this.seats) if (Math.random() < 0.75) this.after(0.2 + Math.random() * 0.8, () => { if (this.s?.phase === s.phase) this.bit(x.id, bits) })
+  }
+  /** Auflösung: Schadenfreude oder Applaus, je nachdem, worauf man gesetzt hat */
+  private verdict(s: State, who: string, ok: boolean) {
+    for (const x of this.seats) {
+      if (x.id === who || s.spatz) continue
+      const b = s.r!.bets[x.id], won = b && (b.side === 'yes') === ok
+      const from: Bit[] = !b ? (ok ? ['clap', 'nod', 'gasp'] : ['giggle', 'gasp', 'shrug']) : won ? (ok ? ['clap', 'clap', 'toast'] : ['giggle', 'point', 'point', 'smug']) : ok ? ['facepalm', 'shake', 'pound', 'shrug'] : ['gasp', 'facepalm', 'shake']
+      this.after(0.1 + Math.random() * 0.6, () => this.bit(x.id, from))
+    }
+  }
+  private nextChat = 3
+  /** Regie: passende Marotten je Lage, dazu Getuschel und Zuprosten unter Nachbarn */
+  private direct(dt: number) {
+    const s = this.s
+    if (!s || this.demo) return
+    const left = s.until === null ? 1e9 : s.pausedLeft ?? s.until - now()
+    const lone = ['answer', 'say', 'judge', 'double', 'wahl', 'stake', 'liste', 'blitz', 'auf', 'koffer', 'schnapp'].includes(s.phase)
+    const calm = ['lobby', 'final', 'payout', 'title', 'runde', 'halbzeit', 'hochzeit', 'zeche', 'karte'].includes(s.phase)
+    for (const x of this.seats) {
+      x.fig.pool.idle = calm ? MOODY.party : lone ? MOODY.bored : s.phase === 'bet' || s.phase === 'answer' ? MOODY.placed : MOODY.polite
+      // Läuft die Zeit ab, wird aus Grübeln Hektik
+      x.fig.pool.think = left < 9000 ? ['head', 'sweat', 'sweat', 'chew', 'brood', 'drum'] : undefined
+    }
+    if ((this.nextChat -= dt) > 0) return
+    this.nextChat = 3.5 + Math.random() * 5
+    const free = this.seats.filter((x) => x.fig.mood === 'idle' && !x.fig.busy)
+    if (free.length < 2 || hidden(s)) return
+    const a = free[Math.floor(Math.random() * free.length)]
+    const b = free.filter((x) => x !== a).sort((x, y) => x.group.position.distanceTo(a.group.position) - y.group.position.distanceTo(a.group.position))[0]
+    if (b.group.position.distanceTo(a.group.position) > 2.4) return
+    const side = (x: Seat, o: Seat) => (x.group.worldToLocal(o.group.position.clone()).x > 0 ? 1 : -1)
+    if (calm && Math.random() < 0.4) { a.fig.play('toast', side(a, b)); this.after(0.35, () => this.bit(b.id, ['toast'], side(b, a))); this.after(1.35, () => this.onClink()); return }
+    a.fig.play('whisper', side(a, b))
+    this.after(1.5, () => this.bit(b.id, ['giggle', 'giggle', 'gasp', 'nod', 'shake'], side(b, a)))
+  }
   private gags(dt: number) {
+    this.direct(dt)
     if (!this.demo || (this.nextGag -= dt) > 0) return
     this.nextGag = 0.5 + Math.random() * 1.1
     const x = this.seats[Math.floor(Math.random() * this.seats.length)]
@@ -719,7 +852,8 @@ export class Stage {
     if (k < 0.35) { x.fig.set('cheer'); this.after(1.6, () => x.fig.set('idle')) }
     else if (k < 0.6) x.fig.set('wave')
     else if (k < 0.8) { x.fig.set('nervous'); this.after(1.8, () => x.fig.set('idle')) }
-    else x.fig.throwChips()
+    else if (k < 0.88) x.fig.throwChips()
+    else x.fig.play((['groove', 'giggle', 'toast', 'preen', 'clap'] as const)[Math.floor(Math.random() * 5)])
   }
 
   /** Der Dümmste fliegt: einmal panisch um den Tisch und dann zur Tür hinaus. */
@@ -808,10 +942,11 @@ export class Stage {
     const r = s.r
     if (['granate', 'heiss'].includes(s.phase)) return this.seats.forEach((x) => x.fig.look.lerp(this.bomb.group.visible ? this.bomb.group.position : v(0, 1, 0), 0.25))
     if (s.phase === 'boom') return this.seats.forEach((x) => x.fig.look.lerp(x.id === s.nade!.at ? cam : this.seat(s.nade!.at)?.fig.headWorld() ?? cam, 0.12))
-    if (s.kampf && this.ring.length) return this.seats.forEach((x) => x.fig.look.lerp(v(0, 1.15, 0), 0.1))
+    if (s.kampf && this.ring.length) return this.seats.forEach((x) => x.fig.look.lerp(this.shot.kind === 'crash' ? v(5, 2, 0) : v(0, 1.35, 0), 0.1))
+    if (s.phase === 'brand' || s.phase === 'loeschen') { const y = this.seat(s.flame?.pid ?? ''), by = this.seat(s.molo?.by ?? ''); if (y) return this.seats.forEach((x) => x.fig.look.lerp(x === y ? this.crew[0]?.fig.headWorld() ?? by?.fig.headWorld() ?? cam : y.fig.headWorld(), 0.12)) }
     if (s.razzia && this.cops[0]) return this.seats.forEach((x) => x.fig.look.lerp(s.phase === 'kaefig' && s.razzia!.loser ? this.seat(s.razzia!.loser)?.fig.headWorld() ?? cam : this.cops[0].fig.headWorld(), 0.1))
     if (s.casino && this.casino.open) return this.seats.forEach((x) => x.fig.look.lerp(v(0, 0.85, s.casino!.game === 'roulette' ? (s.phase === 'roulette' ? 0.4 : -0.3) : 0), 0.1))
-    if (this.guest && !this.guest.gone && (['title', 'karte', 'bank', 'shot', 'tresen', 'zeche', 'elster', 'ertappt', 'uhu', 'orakel', 'koffer', 'auf', 'hochzeit'].includes(s.phase) || r?.kind === 'don')) return this.seats.forEach((x) => x.fig.look.lerp(this.guest!.fig.headWorld(), 0.1))
+    if (this.guest && !this.guest.gone && (['title', 'karte', 'bank', 'shot', 'tresen', 'zeche', 'elster', 'ertappt', 'uhu', 'orakel', 'koffer', 'auf', 'hochzeit', 'testament'].includes(s.phase) || r?.kind === 'don' || this.guest.kind === PAPAGEI || (this.guest.kind === SPATZ && ['dreck', 'reveal'].includes(s.phase)))) return this.seats.forEach((x) => x.fig.look.lerp(this.guest!.fig.headWorld(), 0.1))
     if (s.phase === 'shot' && s.gun) return this.seats.forEach((x) => x.fig.look.lerp(this.seat(x.id === s.gun!.at ? s.gun!.by : s.gun!.at!)?.fig.headWorld() ?? cam, 0.12))
     const star = ['close', 'final'].includes(this.shot.kind) ? this.seat(this.shot.ids[0]) : undefined
     this.seats.forEach((x, i) => {
@@ -1100,7 +1235,11 @@ export class Stage {
 
   // ---------- Besuch: Bankvogel, Sheriff, Don, Barkeeper ----------
   /** Steht auf Polarkoordinaten um den Tisch: Winkel wie die Sitze, Tür bei π */
-  private guest: { kind: number; fig: Figure; group: T.Group; a: number; r: number; way: { a: number; r: number; da: number; dr: number; t: number; dur: number } | null; at: string; patrol: boolean; gone: boolean } | null = null
+  private guest: { kind: number; fig: Figure; group: T.Group; a: number; r: number; way: { a: number; r: number; da: number; dr: number; t: number; dur: number } | null; at: string; patrol: boolean; gone: boolean; air?: { t: number; dur: number; turn: number; h: number; land: () => void } } | null = null
+  /** Gegenlicht hinter dem Besucher, solange er hereinkommt */
+  private rim = new T.PointLight('#ffd9a0', 0, 6, 1.4)
+  private rimT = 0
+  private fog = 0
   private cast = new Map<number, { fig: Figure; group: T.Group }>()
   private glare = new T.PointLight('#ff2a18', 0, 5, 1.2)
   private dark = 0
@@ -1128,6 +1267,8 @@ export class Stage {
     c.fig.arm(false)
     c.fig.set('idle')
     c.fig.empty(false)
+    c.fig.soar = 0
+    c.group.rotation.set(0, 0, 0)
     if (c.fig.hit) { c.fig.hit = 0; c.fig.soot(false) }
     if (kind === RICHTER && !this.desk) { this.desk = bench(); this.desk.position.set(0, -0.55, 0.72); c.group.add(this.desk) }
     this.guest = { ...c, kind, a, r, way: null, at: '', patrol: false, gone: false }
@@ -1139,6 +1280,28 @@ export class Stage {
     const da = Math.atan2(Math.sin(a - g.a), Math.cos(a - g.a))
     g.way = { a: g.a, r: g.r, da, dr: r - g.r, t: 0, dur }
   }
+  /**
+   * Fliegt in einer Kurve über den Tisch herein und landet mit einer Staubwolke. `turn` = Umrundungen, `h` = Starthöhe,
+   * negativ steigt er aus dem Boden auf. Die Kamera folgt ihm ('sky').
+   */
+  private swoop(kind: number, a: number, r: number, dur: number, turn: number, h: number, land = () => {}) {
+    const g = this.bring(kind, a, r)
+    g.air = { t: 0, dur, turn, h, land }
+    this.rimT = dur + 0.6
+    this.place(g)
+    this.track.copy(g.group.position).add(v(0, 1.15, 0))
+    this.onSound('whizz')
+    return g
+  }
+  private place(g: NonNullable<Stage['guest']>) {
+    const w = g.air!, u = clamp01(w.t / w.dur), e = w.turn ? 1 - Math.pow(1 - u, 1.7) : w.h > 0 ? u * u : 1 - Math.pow(1 - u, 2)
+    const a = g.a - w.turn * Math.PI * 2 * (1 - e), r = g.r + (w.turn ? Math.sin(e * Math.PI) * -0.5 : 0)
+    g.group.position.set(Math.sin(a) * r, (g.kind === RICHTER ? 0.55 : 0) + w.h * (w.turn ? 1 - u * u * u : 1 - e), -Math.cos(a) * r)
+    g.group.rotation.set(0, w.turn ? Math.PI - a - Math.sign(w.turn) * (Math.PI / 2) * (1 - e * e) : -g.a, w.turn ? -Math.sign(w.turn) * 0.45 * Math.sin(e * Math.PI) : 0)
+    g.fig.soar = w.turn ? Math.min(1, (1 - u) * 2.4) : 0
+  }
+  /** Schritte im Nebel: Gegenlicht und Schwaden am Boden, während jemand durch die Tür kommt */
+  private stride(sec: number) { this.rimT = sec; this.fog = sec; for (let i = 0; i < 5; i++) this.after(0.25 + i * 0.5, () => this.onSound('step')) }
   private walkToSeat(x: Seat, dur: number) {
     const p = this.spot(x)
     this.guest!.at = x.id
@@ -1151,7 +1314,7 @@ export class Stage {
     g.patrol = false
     g.fig.arm(false)
     // Uhu und Richter verschwinden, wie sie gekommen sind: in einer Rauchwolke
-    if (g.kind === UHU || g.kind === RICHTER) { this.poof(g); g.group.removeFromParent(); this.guest = null; return }
+    if (g.kind === UHU || g.kind === RICHTER || g.kind === KONDOR || g.kind === PAPAGEI || g.kind === SPATZ) { this.poof(g); g.group.removeFromParent(); this.guest = null; return }
     if (g.kind === BANK || g.kind === WIRT || g.kind === CROUPIER) this.walkTo(g.a + (Math.sin(g.a) > 0 ? -1 : 1) * 0.7, 3.2, 1.5)
     else this.walkTo(Math.PI, 4.4, 2.6)
   }
@@ -1171,6 +1334,11 @@ export class Stage {
     const fig = this.guest!.fig
     for (let i = 0; i < n; i++) this.after(i * 0.08, () => this.fly(x.fig.kind, fig.handWorld(), x.group.localToWorld(v(0.36, TOP_Y + 0.08, 0.76)), 0.6, 0.35, (m) => { this.onClink(); this.after(0.3, () => m.removeFromParent()) }))
   }
+  /** Eigene Nummer des Besuchers: Hut lüften, Zigarre, Kugel beschwören, Staub wedeln … (solo in figures.ts) */
+  private solo(sec: number, sound?: Parameters<Stage['onSound']>[0]) {
+    const g = this.guest
+    this.after(sec, () => { if (this.guest === g && g && !g.gone) { if (g.fig.mood !== 'idle') g.fig.set('idle'); g.fig.play('solo'); if (sound) this.onSound(sound) } })
+  }
   private timer(s: State) {
     const seq = s.seq
     return (sec: number, f: () => void) => this.after(sec, () => { if (this.s?.seq === seq) f() })
@@ -1178,11 +1346,14 @@ export class Stage {
   private visit(s: State) {
     const x = this.seat(s.guest!)
     if (!x) return
-    const { fig } = this.bring(BANK, x.angle + this.side(x) * 1.25, 3), go = this.timer(s)
-    this.walkToSeat(x, 1.7)
-    this.goto('visit', [x.id], 1.2)
+    // Der Bankvogel kommt aus der Luft, unterwegs verliert er Scheine
+    const p = this.spot(x), go = this.timer(s), { fig } = this.swoop(BANK, Math.atan2(p.x, -p.z), p.length(), 1.7, this.side(x) * 0.4, 1.35)
+    this.guest!.at = x.id
+    this.goto('sky', [], 0.5)
+    go(1.55, () => this.goto('visit', [x.id], 0.9))
     go(2, () => { this.onSound('cash'); fig.throwChips(); this.give(x, 6) })
-    go(3.4, () => { fig.set('wave'); x.fig.set('cheer') })
+    this.solo(3.4)
+    go(3.4, () => x.fig.set('cheer'))
   }
   /** Besuchsrunden. Gibt true zurück, wenn die Kamera schon gesetzt ist. */
   private call(s: State): boolean {
@@ -1194,10 +1365,12 @@ export class Stage {
     if (s.phase === 'title') {
       const g = this.bring(kind, Math.PI, 4.3)
       this.walkTo(Math.PI, 2.95, 2.7)
-      this.goto('boss', [], 0.9)
+      this.stride(2.9)
+      this.goto('entry', [], 0.55)
       this.onSound(kind === DON ? 'don' : 'sheriff')
       go(3, () => this.smoke(g.fig.headWorld().add(v(0, -0.05, -0.35)), 5, 0.05))
-      if (kind === DON) go(4.6, () => { g.fig.arm(true); this.onSound('pump') })
+      this.solo(2.75)
+      if (kind === DON) go(5.2, () => { g.fig.arm(true); this.onSound('pump') })
       else go(4.6, () => { this.walkToSeat(x, 2.2); this.goto('visit', [x.id], 1.6) })
       return true
     }
@@ -1254,16 +1427,16 @@ export class Stage {
     const slam = (at: number) => { go(at, () => this.guest?.fig.buzz()); go(at + 0.16, () => { this.onSound('gavel'); this.shake = 0.14 }) }
     if (this.guest?.kind !== RICHTER || this.guest.gone) {
       const [a] = this.nook()
-      this.bring(RICHTER, a, 2.95)
-      this.guest!.group.position.set(Math.sin(a) * 2.95, 0.55, -Math.cos(a) * 2.95)
-      this.poof(this.guest!)
-      this.onSound('don')
+      // Samt Pult von oben: Es kracht, staubt, und alle zucken zusammen
+      if (s.phase === 'title') this.swoop(RICHTER, a, 2.95, 0.95, 0, 3.2, () => { this.poof(this.guest!); this.onSound('boom'); this.onSound('don'); for (const y of this.seats) this.after(Math.random() * 0.15, () => this.bit(y.id, ['gasp'])) })
+      else { this.bring(RICHTER, a, 2.95); this.guest!.group.position.set(Math.sin(a) * 2.95, 0.55, -Math.cos(a) * 2.95); this.poof(this.guest!); this.onSound('don') }
     }
     this.guest!.at = x.id
     switch (s.phase) {
       case 'title':
         this.goto('court', [], 1)
         for (const t of [2.2, 2.9, 3.6]) slam(t)
+        this.solo(4.3)
         go(5.2, () => { this.goto('close', [x.id], 1.3); x.fig.set('nervous') })
         go(8, () => this.goto('court', [], 1.2))
         return true
@@ -1282,8 +1455,9 @@ export class Stage {
     const go = this.timer(s), e = s.elster!
     if (s.phase === 'elster') {
       const g = this.bring(ELSTER, Math.PI, 4.3)
-      this.walkTo(Math.PI, 3, 1.7)
-      this.goto('boss', [], 0.8)
+      this.walkTo(Math.PI, 3, 2.1)
+      this.stride(2.2)
+      this.goto('entry', [], 0.5)
       this.onSound('sneak')
       go(2.3, () => { g.patrol = true; this.goto('ring', [], 1.6) })
       go(4.4, () => this.onSound('sneak'))
@@ -1305,6 +1479,7 @@ export class Stage {
       this.guest!.group.position.copy(p)
       this.poof(this.guest!)
       this.goto('visit', [x.id], 0.7)
+      this.solo(0.6)
       this.onSound('gong')
     })
     go(3, () => { this.billed = s.seq; if (this.s) this.moods(this.s); this.loot(x, () => this.guest?.fig.handWorld() ?? v(0, 1, 0), Math.min(16, 5 + Math.round(e.amt / 60))) })
@@ -1315,14 +1490,78 @@ export class Stage {
     const go = this.timer(s)
     if (this.guest?.kind !== UHU || this.guest.gone) {
       const [a, q] = this.nook()
-      this.bring(UHU, a, q)
-      this.guest!.group.position.set(Math.sin(a) * q, 0, -Math.cos(a) * q)
-      this.poof(this.guest!)
+      if (s.phase === 'uhu') {
+        this.swoop(UHU, a, q, 2.4, 0.5, 1.5, () => { this.poof(this.guest!); this.goto('seer', [], 1.3) })
+        this.goto('sky', [], 0.6)
+        this.solo(2.9); this.solo(6.5)
+      } else {
+        this.bring(UHU, a, q)
+        this.guest!.group.position.set(Math.sin(a) * q, 0, -Math.cos(a) * q)
+        this.poof(this.guest!)
+        this.solo(0.7)
+      }
       this.onSound('magic')
-      this.guest!.fig.set('wave')
     }
-    this.goto('seer', [], 1.2)
+    if (!this.guest?.air) this.goto('seer', [], 1.2)
     if (s.phase === 'orakel') go(1.8, () => { this.billed = s.seq; this.guest?.fig.set(s.uhu?.ok.includes(true) ? 'cheer' : 'nervous'); if (this.s) this.moods(this.s); this.onSound(s.uhu?.ok.includes(true) ? 'cash' : 'gong') })
+  }
+
+  /** Testament: Der Geist des Barons liest vor, am Ende fliegt das Geld zum Erben */
+  private ghost(s: State) {
+    const go = this.timer(s), t = s.testament!
+    if (this.guest?.kind !== KONDOR || this.guest.gone) {
+      const [a, q] = this.nook()
+      // Der Geist steigt langsam aus dem Boden auf
+      if (s.phase === 'testament') this.swoop(KONDOR, a, q, 2.6, 0, -1.9)
+      else { this.bring(KONDOR, a, q); this.guest!.group.position.set(Math.sin(a) * q, 0, -Math.cos(a) * q); this.poof(this.guest!) }
+      this.onSound('bells')
+      for (const t of [2.9, 6.5, 10]) this.solo(t)
+    }
+    if (s.phase === 'testament') return this.goto('seer', [], 1.2)
+    if (s.phase === 'erbe') { this.onSound('ding'); return this.goto('wide', [], 1) }
+    if (s.phase === 'siegel') return
+    const x = t.heir ? this.seat(t.heir) : undefined
+    this.goto('seer', [], 0.9)
+    go(2.2, () => {
+      this.billed = s.seq
+      if (this.s) this.moods(this.s)
+      this.onSound(x ? 'cash' : 'gong')
+      if (x) { this.guest?.fig.throwChips(); this.give(x, 14); this.goto('close', [x.id], 1.2) }
+    })
+  }
+  /** Abstauber: Der Spatz wedelt erst bei dem herum, der falsch lag, und bringt die Beute dem, der es weiß */
+  private dust(s: State) {
+    const go = this.timer(s), z = s.spatz!, sad = this.seat(s.r!.who[0]), x = this.seat(s.phase === 'reveal' ? z.win ?? '' : z.at ?? '')
+    if (this.guest?.kind !== SPATZ || this.guest.gone) {
+      const [a, q] = this.nook()
+      if (s.phase === 'dreck') this.swoop(SPATZ, a, q, 1.35, -0.45, 1.3)
+      else { this.bring(SPATZ, a, q); this.guest!.group.position.set(Math.sin(a) * q, 0, -Math.cos(a) * q); this.poof(this.guest!) }
+      this.guest!.fig.set('cheer')
+      this.onSound('chirp')
+    }
+    if (s.phase === 'dreck' && sad) {
+      this.goto('sky', [], 0.45)
+      go(1.7, () => { this.walkToSeat(sad, 1.3); this.goto('visit', [sad.id], 1.3) })
+      go(3.2, () => { this.guest?.fig.play('solo'); this.onSound('chirp'); this.smoke(sad.group.localToWorld(v(0.4, TOP_Y + 0.1, 0.76)), 5, 0.07) })
+      return
+    }
+    if (s.phase === 'stoss') { this.guest!.fig.set('ready'); return this.goto('wide', [], 0.9) }
+    if (s.phase === 'schnapp' && x) { x.fig.buzz(); return this.goto('close', [x.id], 0.8) }
+    if (!x) { this.guest!.fig.set('sad'); return this.goto('close', [s.r!.who[0]], 1) }
+    this.walkToSeat(x, 1.4)
+    this.goto('visit', [x.id], 1.1)
+    go(1.9, () => { this.billed = s.seq; if (this.s) this.moods(this.s); this.guest?.fig.throwChips(); this.onSound('cash'); this.give(x, 8) })
+  }
+  /** Der Papagei platzt in die laufende Wette, sein Spruch steht als Sprechblase am Fernseher (Blab) */
+  private told = -1
+  private squawk(s: State) {
+    this.told = s.idx
+    const go = this.timer(s), [a, q] = this.nook()
+    this.swoop(PAPAGEI, a, q, 1.5, 0.5, 1.4, () => { if (this.s?.phase === 'bet') this.goto('seer', [], 0.8) })
+    this.guest!.fig.set('cheer')
+    this.onSound('squawk')
+    this.goto('sky', [], 0.45)
+    go(5, () => { if (this.s?.phase === 'bet') this.goto('pot', [], 1.2) })
   }
 
   // ---------- Schwarzmarkt ----------
@@ -1344,11 +1583,13 @@ export class Stage {
     if (!x) return
     if (s.phase === 'koffer') {
       this.bring(KUCKUCK, Math.PI, 4.3)
-      this.walkTo(Math.PI, 3, 1.5)
-      this.goto('boss', [], 0.7)
+      this.walkTo(Math.PI, 3, 2.1)
+      this.stride(2.3)
+      this.goto('entry', [], 0.5)
       this.onSound('sneak')
-      go(2.4, () => { this.walkToSeat(x, 1.7); this.goto('visit', [x.id], 1.6) })
-      go(4.4, () => this.putCase(x))
+      this.solo(2.1)
+      go(3, () => { this.walkToSeat(x, 1.7); this.goto('visit', [x.id], 1.6) })
+      go(4.9, () => this.putCase(x))
       return
     }
     // Geht es schneller als sein Auftritt, steht er eben schon da
@@ -1395,11 +1636,11 @@ export class Stage {
     if (!x || !y) return
     if (s.phase === 'hochzeit') {
       const [a, q] = this.nook()
-      this.bring(STORCH, a, q + 1.1)
-      this.walkTo(a, q, 1.6)
-      this.goto('seer', [], 1)
+      this.swoop(STORCH, a, q, 2, -0.5, 1.5, () => { if (this.shot.kind === 'sky') this.goto('seer', [], 0.7) })
+      this.goto('sky', [], 0.5)
       this.onSound('bells')
-      go(3.4, () => { this.goto('duo', e.who, 1.3); this.guest?.fig.set('cheer') })
+      this.solo(2.1)
+      go(3.9, () => { this.goto('duo', e.who, 1.3); this.guest?.fig.set('cheer') })
       for (const t of [4.2, 5, 5.8, 6.6]) go(t, () => { for (const z of [x, y]) this.feathers(STORCH, z.fig.headWorld().add(v((Math.random() - 0.5) * 0.4, 0.5, 0)), 5) })
       go(4.4, () => this.onSound('bells'))
       return
@@ -1414,10 +1655,10 @@ export class Stage {
   private cell: { g: T.Group; id: string; y: number; v: number; up: boolean } | null = null
   private blue = new T.PointLight('#3d6bff', 0, 9, 1.1)
   private march(c: Stage['cops'][0], a: number, r: number, dur: number) { c.way = { a: c.a, r: c.r, da: Math.atan2(Math.sin(a - c.a), Math.cos(a - c.a)), dr: r - c.r, t: 0, dur } }
-  private callCops() {
-    this.cops.forEach((c) => c.group.removeFromParent())
-    this.cops = [-1, 1].map((k) => {
-      const fig = new Figure(POLIZEI), group = new T.Group()
+  private callCops() { this.cops.forEach((c) => c.group.removeFromParent()); this.cops = this.squad(POLIZEI) }
+  private squad(kind: number): Stage['cops'] {
+    return [-1, 1].map((k) => {
+      const fig = new Figure(kind), group = new T.Group()
       fig.root.scale.setScalar(1.36)
       fig.root.position.y = -0.41
       group.add(fig.root)
@@ -1426,25 +1667,27 @@ export class Stage {
     })
   }
   /** Beide stellen sich neben den Käfig */
-  private guard(x: Seat, dur: number) {
+  private guard(x: Seat, dur: number, squad = this.cops) {
     const off = Math.max(0.34, this.gap()), r = this.gap() < 0.5 ? 2.95 : 2.4
     // Wer links steht, geht nach links
     const flip = Math.sin(x.angle - Math.PI) * 1 > 0 ? 1 : -1
-    this.cops.forEach((c, i) => this.march(c, x.angle + (i ? 1 : -1) * off * flip, r, dur))
+    squad.forEach((c, i) => this.march(c, x.angle + (i ? 1 : -1) * off * flip, r, dur))
   }
   private raid(s: State) {
     const go = this.timer(s)
     if (s.phase === 'razzia') {
       this.callCops()
       this.onSound('siren')
-      this.goto('boss', [], 0.7)
-      this.cops.forEach((c, i) => this.march(c, Math.PI + (i ? 0.17 : -0.17), 2.7, 2))
+      this.stride(2.2)
+      this.goto('entry', [], 0.45)
+      this.cops.forEach((c, i) => this.march(c, Math.PI + (i ? 0.15 : -0.15), 3.3, 2))
+      go(2.1, () => this.cops.forEach((c, i) => this.after(i * 0.35, () => c.fig.play('solo'))))
       // Danach treten sie auseinander, damit man alle am Tisch sieht
       go(4.2, () => { this.goto('wide', [], 1.4); this.cops.forEach((c, i) => this.march(c, Math.PI + (i ? 0.62 : -0.62), 3, 1.5)) })
       return
     }
     if (!this.cops.length) this.callCops()
-    if (s.phase === 'verhoer') { this.onSound('ding'); return this.goto('wide', [], 0.5) }
+    if (s.phase === 'verhoer') { this.onSound('ding'); this.cops.forEach((c, i) => this.march(c, Math.PI + (i ? 0.62 : -0.62), 3, 0.8)); return this.goto('wide', [], 0.5) }
     const x = s.razzia!.loser ? this.seat(s.razzia!.loser) : undefined
     if (!x) {
       // Alle wussten es: Die Polizei zieht ab
@@ -1454,6 +1697,7 @@ export class Stage {
     // Erst steht die richtige Antwort da, dann kommt der Käfig
     go(2, () => { this.goto('jail', [x.id], 1); this.guard(x, 1.8) })
     go(3.6, () => this.lock(x.id, false))
+    go(4, () => this.cops.forEach((c) => c.fig.play('solo')))
     go(4.2, () => { this.billed = s.seq; if (this.s) this.moods(this.s) })
     go(6.6, () => this.loot(x, () => this.cops[0]?.fig.handWorld() ?? v(0, 1, 0), 8))
   }
@@ -1496,13 +1740,14 @@ export class Stage {
       c.g.position.y = c.y
       c.g.rotation.z = c.y > 0.02 ? Math.sin(this.t * 6) * 0.03 : 0
     }
-    const raid = !!this.s?.razzia && !!this.cops.length
+    const raid = (!!this.s?.razzia && !!this.cops.length) || (this.s?.phase === 'loeschen' && !!this.crew.length)
     if (raid && !this.blue.parent) this.scene.add(this.blue)
     const flash = Math.sin(this.t * 9) > 0
     this.blue.color.set(flash ? '#3d6bff' : '#ff3a30')
     this.blue.intensity += ((raid ? 16 : 0) - this.blue.intensity) * (1 - Math.exp(-dt * 6))
     this.blue.position.set(flash ? 1.6 : -1.6, 2.3, 1.6)
-    for (const k of [...this.cops]) {
+    for (const k of [...this.cops, ...this.crew]) {
+      const own = this.crew.includes(k) ? this.crew : this.cops, burning = own === this.crew ? this.seat(this.alight) : undefined
       const pos = () => v(Math.sin(k.a) * k.r, 0, -Math.cos(k.a) * k.r), was = pos()
       if (k.way) {
         const w = k.way
@@ -1510,9 +1755,9 @@ export class Stage {
         const u = w.t < 0.5 ? 2 * w.t * w.t : 1 - Math.pow(2 - 2 * w.t, 2) / 2
         k.a = w.a + w.da * u
         k.r = w.r + w.dr * u + Math.sin(u * Math.PI) * Math.min(0.6, Math.abs(w.da) * 0.4)
-        if (w.t >= 1) { k.way = null; if (k.off) { k.group.removeFromParent(); this.cops.splice(this.cops.indexOf(k), 1); continue } }
+        if (w.t >= 1) { k.way = null; if (k.off) { k.group.removeFromParent(); own.splice(own.indexOf(k), 1); continue } }
       }
-      const p = pos(), x = c && !k.way ? this.seat(c.id) : undefined, to = k.way ? p.clone().sub(was) : p.clone().negate()
+      const p = pos(), x = burning && !k.way ? burning : c && !k.way && own === this.cops ? this.seat(c.id) : undefined, to = k.way ? p.clone().sub(was) : burning ? burning.group.position.clone().sub(p) : p.clone().negate()
       k.group.position.copy(p)
       if (to.lengthSq() > 1e-8) { const want = Math.atan2(to.x, to.z), d = Math.atan2(Math.sin(want - k.group.rotation.y), Math.cos(want - k.group.rotation.y)); k.group.rotation.y += d * (1 - Math.exp(-dt * 9)) }
       k.fig.walking = !!k.way
@@ -1522,6 +1767,108 @@ export class Stage {
       k.fig.update(dt, this.t)
       k.fig.shed = 0
     }
+  }
+  // ---------- Molotow ----------
+  private blaze: Blaze
+  private crew: Stage['cops'] = []
+  /** Wer gerade in Flammen steht, wie stark, und der Bogen der Flasche */
+  private alight = ''
+  private lob: { from: T.Vector3; to: T.Vector3; t: number; dur: number } | null = null
+  private spit = 0
+  private dowse = false
+  private molotov(s: State) {
+    const go = this.timer(s)
+    if (s.phase === 'loeschen') {
+      const x = this.seat(s.flame!.pid)
+      if (!x) return
+      this.crew.forEach((c) => c.group.removeFromParent())
+      this.crew = this.squad(FEUER)
+      this.onSound('siren')
+      this.goto('boss', [], 0.7)
+      this.crew.forEach((c, i) => this.march(c, Math.PI + (i ? 0.17 : -0.17), 2.7, 1.7))
+      go(1.9, () => { this.goto('jail', [x.id], 1); this.guard(x, 1.5, this.crew); x.fig.panic = 2.6 })
+      go(3.7, () => { this.dowse = true; this.onSound('hiss') })
+      go(6.4, () => {
+        this.dowse = false
+        this.alight = ''
+        this.billed = s.seq
+        this.onSound('pop')
+        this.smoke(x.fig.headWorld().setY(1.15), 14, 0.22)
+        x.fig.shed = 5
+        if (this.s) this.moods(this.s)
+        for (const y of this.seats) if (y !== x && s.flame!.saved) this.after(0.2 + Math.random() * 0.6, () => this.bit(y.id, ['clap', 'clap', 'nod', 'giggle']))
+      })
+      return
+    }
+    const by = this.seat(s.molo!.by), f = this.blaze.flask
+    if (!by) return
+    f.visible = true
+    by.fig.hold(f)
+    if (s.phase === 'wurf') { this.onSound('pin'); return this.goto('close', [by.id], 1.1) }
+    const y = this.seat(s.molo!.at!)
+    if (!y) return
+    this.goto('gun', [by.id, y.id], 0.9)
+    go(1.2, () => { by.fig.throwChips(); this.onSound('toss') })
+    go(1.4, () => {
+      by.fig.hold(null)
+      this.scene.attach(f)
+      const to = y.group.position.clone().addScaledVector(y.dir, -0.32).setY(1.0), from = f.position.clone()
+      this.lob = { from, to, t: 0, dur: 0.5 + from.distanceTo(to) * 0.14 }
+    })
+  }
+  private ignite(p: T.Vector3) {
+    const s = this.s
+    this.lob = null
+    this.blaze.flask.visible = false
+    if (s?.phase !== 'brand') return
+    this.onSound('ignite')
+    this.blaze.burst(p)
+    this.shake = 0.22
+    this.billed = s.seq
+    this.alight = s.molo!.at!
+    this.moods(s)
+    const y = this.seat(this.alight)
+    if (y) { y.fig.panic = 4.5; y.fig.shed = 8 }
+    const id = this.alight
+    this.timer(s)(1, () => this.goto('close', [id], 1))
+  }
+  private burn(dt: number) {
+    const s = this.s, b = this.blaze
+    if (!s) return
+    if (this.lob) {
+      const a = this.lob
+      a.t = Math.min(1, a.t + dt / a.dur)
+      b.flask.position.lerpVectors(a.from, a.to, a.t)
+      b.flask.position.y += Math.sin(a.t * Math.PI) * (0.35 + a.dur * 0.35)
+      b.flask.rotation.x += dt * 13; b.flask.rotation.z += dt * 4
+      if (a.t >= 1) this.ignite(a.to)
+    } else if (b.flask.visible && !['wurf', 'brand'].includes(s.phase)) { b.flask.visible = false; for (const x of this.seats) if (x.fig.carry) x.fig.hold(null); this.scene.attach(b.flask) }
+    // Nach dem Neuladen oder Überspringen brennt er sofort, und ohne Feuer im Spielstand geht es aus
+    if (!s.flame) this.alight = ''
+    else if (s.phase !== 'brand' && !(s.phase === 'loeschen' && this.billed === s.seq)) this.alight = s.flame.pid
+    if (s.phase !== 'loeschen') { this.dowse = false; for (const c of this.crew) if (!c.off) { c.off = true; this.march(c, Math.PI, 4.5, 2.6) } }
+    const x = this.seat(this.alight), on = !!x && x.group.visible && !x.fig.gone
+    const want = !on ? 0 : this.dowse ? 0.12 : s.phase === 'brand' || s.phase === 'loeschen' ? 1 : 0.6
+    b.power += (want - b.power) * (1 - Math.exp(-dt * (on ? (this.dowse ? 1.1 : 6) : 9)))
+    // Flammen lecken seitlich und hinten hoch, das Gesicht bleibt frei
+    b.spot = x ? () => {
+      const q = Math.random()
+      if (q < 0.3) return x.fig.headWorld().addScaledVector(x.dir, 0.1).add(v((Math.random() - 0.5) * 0.26, 0.16 + Math.random() * 0.06, (Math.random() - 0.5) * 0.1))
+      if (q < 0.65) return x.group.localToWorld(v((Math.random() < 0.5 ? -1 : 1) * (0.3 + Math.random() * 0.16), 0.92 + Math.random() * 0.25, (Math.random() - 0.6) * 0.25))
+      const a = Math.random() * 6.283
+      return x.group.localToWorld(v(Math.sin(a) * 0.42, 0.55 + Math.random() * 0.25, Math.cos(a) * 0.38))
+    } : null
+    if (on && (this.spit -= dt) <= 0) {
+      this.spit = 0.55
+      this.smoke(x!.fig.headWorld().add(v(0, 0.35, 0)), 1, 0.05)
+      if (Math.random() < 0.09 && !x!.fig.busy) this.bit(x!.id, ['sweat', 'sweat', 'gasp'])
+    }
+    for (const c of this.crew) {
+      c.fig.spraying = this.dowse
+      if (this.dowse && x) { const o = c.fig.propWorld(), to = x.fig.headWorld().setY(1.12); b.spray(o.add(to.clone().sub(o).normalize().multiplyScalar(0.34)), to, dt) }
+    }
+    if (this.dowse && x && Math.random() < dt * 5) this.smoke(x.fig.headWorld().add(v(0, 0.1, 0)), 1, 0.12)
+    b.update(dt)
   }
   /** Barkeeper: Erst holt ihn sich der Letzte, dann kassiert er beim Opfer und bringt das Geld zurück. */
   private tab(s: State) {
@@ -1539,6 +1886,7 @@ export class Stage {
     this.walkToSeat(x, 1.8)
     this.goto('visit', [x.id], 1.4)
     // Ein Schnaps aufs Haus, dann die Rechnung
+    this.solo(2.3)
     go(2, () => { this.guest?.fig.throwChips(); this.onSound('pour'); this.glass(x) })
     go(3.7, () => { this.billed = s.seq; this.onSound('cash'); if (this.s) this.moods(this.s) })
     go(4.1, () => this.loot(x, () => by.group.localToWorld(v(0.36, TOP_Y + 0.08, 0.76)), Math.min(16, 6 + Math.round(b.amt / 60))))
@@ -1550,122 +1898,160 @@ export class Stage {
     k.build(glass, true, false)
     glass.scale.setScalar(1.6)
     this.scene.add(glass)
-    this.slide = { m: glass, from: this.guest!.fig.handWorld(), to: x.group.localToWorld(v(-0.05, TOP_Y, 0.8)), t: 0 }
+    this.slide = { m: glass, from: this.guest!.fig.propWorld(), to: x.group.localToWorld(v(-0.05, TOP_Y, 0.8)), t: 0 }
     this.after(6, () => glass.removeFromParent())
   }
 
-  // ---------- Boxkampf ----------
-  /** Zwei Spieler springen von ihren Stühlen in den Ring auf dem Tisch */
-  private ring: { id: string; fig: Figure; group: T.Group; kind: number; seen: number; next: number; from: T.Vector3 }[] = []
-  private mat: T.Group | null = null
-  private drops = [0, 0]
+  // ---------- Superhelden-Duell ----------
+  private ring: { fig: Figure; group: T.Group; kind: number; from: T.Vector3; t: number; push: number; out: number }[] = []
+  private hit: { i: number; t: number; leap: boolean; done: boolean } | null = null
+  private nextHit = 0
   private ko = -1
   private clearRing() {
+    this.room.smash(0, false); this.room.smash(1, false)
     if (!this.ring.length) return
-    this.smoke(v(0, 1.1, 0), 12, 0.22)
-    this.ring.forEach((x) => {
-      x.group.removeFromParent()
-      const f = this.seat(x.id)?.fig
-      if (f && !f.gone) f.root.visible = true
-    })
-    this.mat?.removeFromParent()
+    this.ring.forEach((x) => x.group.removeFromParent())
     this.ring = []
+  }
+  /** Scherben: fliegen vom Fenster in den Raum und bleiben kurz liegen */
+  private shards: { m: T.Mesh; v: T.Vector3; t: number }[] = []
+  private shardM = new T.MeshPhysicalMaterial({ color: '#d4ecf8', roughness: 0.05, transparent: true, opacity: 0.6, side: T.DoubleSide, emissive: '#6f9ab4', emissiveIntensity: 0.25 })
+  private burstIn(i: number) {
+    const x = this.ring[i]
+    if (!x || x.t) return
+    const at = this.room.smash(i)
+    x.from = at
+    x.t = 0.001
+    x.group.visible = true
+    x.group.position.copy(at)
+    this.onSound('smash')
+    this.shake = 0.28
+    this.smoke(at, 6, 0.2)
+    for (let n = 0; n < 46; n++) {
+      const w = 0.05 + Math.random() * 0.13, g = new T.BufferGeometry()
+      g.setAttribute('position', new T.Float32BufferAttribute([-w, -w * Math.random(), 0, w * Math.random(), -w * 0.4, 0, (Math.random() - 0.5) * w, w * 1.3, 0], 3)); g.computeVertexNormals()
+      const m = new T.Mesh(g, this.shardM)
+      m.position.copy(at).add(v(0, (Math.random() - 0.5) * 1.3, (Math.random() - 0.5) * 1.3))
+      m.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6)
+      this.scene.add(m)
+      this.shards.push({ m, v: v(-1.2 - Math.random() * 3.6, 0.4 + Math.random() * 2.2, (Math.random() - 0.5) * 2.4), t: 0 })
+    }
   }
   private brawl(s: State) {
     const k = s.kampf!, go = this.timer(s)
     if (!this.ring.length) {
       this.ko = -1
-      this.mat ??= ropes()
-      this.mat.position.set(0, TOP_Y, 0)
-      this.scene.add(this.mat)
-      this.smoke(v(0, 0.95, 0), 14, 0.22)
-      this.onSound('pop')
-      // Wer links sitzt, kämpft links
-      this.ring = k.who.map((id) => {
-        const p = s.players.find((y) => y.id === id)!, fig = new Figure(p.color), group = new T.Group(), x = this.seat(id)
-        fig.gloves()
+      this.hit = null
+      this.ring = [HELD, BOESE].map((kind) => {
+        const fig = new Figure(kind), group = new T.Group()
         group.add(fig.root)
-        fig.root.scale.setScalar(0.62)
-        fig.root.position.y = -0.16
+        fig.root.scale.setScalar(0.72)
+        fig.root.position.y = -0.2
         group.visible = false
         this.scene.add(group)
-        return { id, fig, group, kind: p.color, seen: 0, next: 0, from: x ? x.group.position.clone().setY(0.5) : v(0, 2.5, 0) }
+        return { fig, group, kind, from: v(), t: 0, push: 0, out: 0 }
       })
-      this.drops = [0, 0]
-    }
-    this.goto('brawl', [], 1.1)
-    const jump = (i: number) => {
-      const x = this.ring[i]
-      if (!x || this.drops[i]) return
-      x.group.visible = true
-      x.group.position.copy(x.from)
-      this.drops[i] = 0.001
-      const f = this.seat(x.id)?.fig
-      if (f) { this.feathers(x.kind, f.headWorld(), 8); f.root.visible = false }
-      this.onSound('toss')
     }
     if (s.phase === 'kampf') {
-      go(0.9, () => jump(0)); go(1.7, () => jump(1))
-      go(3, () => this.ring.forEach((x) => x.fig.set('cheer')))
-      go(5, () => this.ring.forEach((x) => x.fig.set('box')))
+      // Erst kracht der Bösewicht durchs Fenster, dann der Held hinterher
+      this.goto('crash', [], 0.8)
+      this.onSound('whizz')
+      go(1.5, () => this.burstIn(1))
+      go(2.7, () => this.burstIn(0))
+      go(3.35, () => this.goto('brawl', [], 0.9))
+      go(4.3, () => this.ring.forEach((x, i) => (i ? x.fig.play('puff') : x.fig.set('cheer'))))
+      go(6.5, () => this.ring.forEach((x) => x.fig.set('box')))
       return
     }
-    jump(0); jump(1)
+    // Nach dem Überspringen stehen beide sofort auf dem Tisch
+    this.ring.forEach((x) => { x.t ||= 9; x.group.visible = true })
     if (s.phase === 'hiebe') {
       this.ring.forEach((x) => x.fig.set('box'))
-      go(BOX.ready, () => { this.onSound('gong'); this.shake = 0.08 })
+      this.nextHit = 0.7
+      this.goto('duel', [], 0.8)
+      this.onSound('gong')
       return
     }
-    // K. o.
-    this.ko = k.win
-    this.onSound('thud')
-    this.onSound('gong')
-    this.shake = 0.35
-    const lose = this.ring[1 - k.win], win = this.ring[k.win]
-    if (lose) { this.feathers(lose.kind, lose.fig.headWorld(), 20); this.star.position.copy(lose.fig.headWorld()); this.star.scale.setScalar(0.3); this.star.visible = true; lose.fig.fly() }
-    win?.fig.set('cheer')
-    go(1.6, () => { this.onSound('cash'); for (const x of this.seats) if ((k.out[x.id] ?? 0) > 0 && x.id !== win?.id) for (let i = 0; i < 7; i++) this.after(i * 0.07, () => this.fly(x.fig.kind, v(0, 1.5, 0), this.stackAt(x.id), 0.8, 0.6, (m) => { this.onClink(); this.after(0.3, () => m.removeFromParent()) })) })
+    // Der letzte Schlag: Anlauf, Treffer, der Verlierer fliegt durchs Fenster wieder hinaus
+    this.goto('duel', [], 0.4)
+    this.hit = { i: k.win, t: 0, leap: true, done: false }
+    go(0.42, () => {
+      const lose = this.ring[1 - k.win], win = this.ring[k.win]
+      this.ko = k.win
+      this.onSound('bang'); this.onSound('gong')
+      this.shake = 0.4
+      if (lose) { const p = lose.fig.headWorld(); this.feathers(lose.kind, p, 22); this.smoke(p, 8, 0.16); this.star.position.copy(p); this.star.scale.setScalar(0.3); this.starMax = 2.2; this.star.visible = true; lose.from = lose.group.position.clone(); lose.out = 0.001; lose.fig.panic = 9 }
+      win?.fig.set('cheer')
+    })
+    go(1.3, () => this.goto('brawl', [], 1))
+    go(1.6, () => { this.onSound('cash'); for (const x of this.seats) if ((k.out[x.id] ?? 0) > 0) for (let i = 0; i < 7; i++) this.after(i * 0.07, () => this.fly(x.fig.kind, v(0, 1.5, 0), this.stackAt(x.id), 0.8, 0.6, (m) => { this.onClink(); this.after(0.3, () => m.removeFromParent()) })) })
+    // Der Sieger verabschiedet sich und fliegt ebenfalls hinaus
+    go(5.2, () => { const w = this.ring[k.win]; if (w) { w.from = w.group.position.clone(); w.out = 0.001; this.onSound('whizz') } })
   }
   private scuffle(dt: number) {
-    const s = this.s, k = s?.kampf
-    if (!this.ring.length || !k) return
-    const [a, b] = k.hits, push = s!.phase === 'hiebe' && a + b > 4 ? T.MathUtils.clamp(((a - b) / (a + b)) * 0.9, -0.28, 0.28) : 0
+    this.shards = this.shards.filter((g) => {
+      g.t += dt
+      if (g.m.position.y > 0.02) { g.v.y -= dt * 7; g.m.position.addScaledVector(g.v, dt); g.m.rotation.x += dt * 7; g.m.rotation.y += dt * 5 } else g.m.rotation.set(-Math.PI / 2, 0, g.m.rotation.z)
+      if (g.t < 9) return true
+      g.m.removeFromParent(); g.m.geometry.dispose()
+      return false
+    })
+    const s = this.s
+    if (!this.ring.length || !s?.kampf) return
+    // Die beiden umkreisen sich langsam
+    const fight = s.phase === 'hiebe', turn = s.phase === 'kampf' ? 0 : Math.sin(this.t * 0.7) * 0.75
+    const home = (i: number) => { const side = i ? 1 : -1, r = (fight ? 0.42 : 0.52) + this.ring[i].push; return v(Math.cos(turn) * side * r, TOP_Y, Math.sin(turn) * side * r) }
+    if (fight && !this.hit && (this.nextHit -= dt) <= 0) { this.hit = { i: Math.random() < 0.5 ? 0 : 1, t: 0, leap: Math.random() < 0.3, done: false }; this.nextHit = 0.12 + Math.random() * 0.28 }
+    const h = this.hit
+    if (h) {
+      h.t += dt
+      const long = h.leap ? 0.42 : 0.12, a = this.ring[h.i], b = this.ring[1 - h.i]
+      if (!h.leap && h.t - dt < 0.02) a.fig.jab()
+      if (!h.done && h.t >= long) {
+        h.done = true
+        a.fig.jab(); b.fig.ouch()
+        b.push = h.leap ? 0.42 : 0.12
+        const at = b.fig.headWorld().lerp(a.fig.headWorld(), 0.3)
+        this.onSound(h.leap ? 'thud' : 'punch'); if (h.leap) this.onSound('punch')
+        this.shake = h.leap ? 0.22 : 0.05
+        this.feathers(b.kind, at, h.leap ? 7 : 2)
+        this.smoke(at, h.leap ? 5 : 1, h.leap ? 0.11 : 0.05)
+        this.star.position.copy(at); this.star.scale.setScalar(0.1); this.starMax = h.leap ? 1.1 : 0.45; this.star.visible = true
+      }
+      if (h.t > long + (h.leap ? 0.35 : 0.1)) this.hit = null
+    }
     this.ring.forEach((x, i) => {
-      if (!x.group.visible) return
-      const side = i ? 1 : -1, g = x.group, was = this.drops[i], foe = this.ring[1 - i]
-      this.drops[i] += dt
-      const d = clamp01(this.drops[i] / 0.7), floor = TOP_Y + 0.06
-      if (was < 0.7 && this.drops[i] >= 0.7) { this.onSound('thud'); this.shake = 0.1; this.smoke(v(side * 0.5, floor, 0), 5, 0.1) }
-      const fight = s!.phase === 'hiebe', won = this.ko === i, home = won ? 0 : side * (fight ? 0.4 : 0.5) + push
-      if (x.fig.flying > 0) {
-        // Der Verlierer segelt rückwärts aus dem Ring
-        g.position.x += side * dt * 2.4; g.position.y += dt * (1.9 - x.fig.flying * 1.1); g.position.z -= dt * 1.1; g.rotation.z -= side * dt * 5
-        if (x.fig.flying > 1.5) g.visible = false
+      if (!x.group.visible || !x.t) return
+      const g = x.group, foe = this.ring[1 - i], was = x.t, side = i ? 1 : -1
+      x.t += dt
+      x.push *= Math.exp(-dt * 3.2)
+      const d = clamp01(x.t / 0.95), goal = home(i)
+      if (x.out) {
+        // Hinaus durch das Fenster, durch das er gekommen ist
+        x.out += dt
+        const u = clamp01(x.out / (this.ko === i ? 1.15 : 0.95)), e = this.ko === i ? u * u : u
+        g.position.lerpVectors(x.from, this.room.smash(i).add(v(0.5, 0, 0)), e)
+        g.position.y += Math.sin(e * Math.PI) * 0.35
+        if (this.ko === i) { g.rotation.y += (Math.PI / 2 - g.rotation.y) * Math.min(1, dt * 8); x.fig.root.rotation.x = e * 1.2 } else { g.rotation.z -= side * dt * 9; g.rotation.x += dt * 4 }
+        g.scale.setScalar(1 - Math.max(0, u - 0.9) * 6)
+        if (u >= 1) { g.visible = false; if (this.ko !== i) this.onSound('smash') }
       } else if (d < 1) {
-        g.position.lerpVectors(x.from, v(home, floor, 0), d)
-        g.position.y += Math.sin(d * Math.PI) * 1.1
-        g.rotation.y = -side * 1.1 + (1 - d) * Math.PI * 2
+        // Kopfüber herein, kurz vor dem Tisch aufrichten
+        g.position.lerpVectors(x.from, goal, d)
+        g.position.y += Math.sin(d * Math.PI) * 0.75
+        g.rotation.y = -Math.PI / 2
+        x.fig.root.rotation.x = (1 - d) * 1.35
       } else {
-        const e = 1 - Math.exp(-dt * 8), want = won ? 0 : -side * (fight ? 1.35 : 0.95)
-        g.position.x += (home - g.position.x) * e; g.position.z += (0 - g.position.z) * e; g.position.y += (floor - g.position.y) * e
+        if (was < 0.95 && x.t < 5) { this.onSound('thud'); this.shake = 0.24; this.smoke(goal.clone().setY(TOP_Y + 0.05), 9, 0.14) }
+        const e = 1 - Math.exp(-dt * 11), face = foe.group.position.clone().sub(g.position), want = this.ko === i ? 0 : Math.atan2(face.x, face.z) * (fight || s.phase === 'ko' ? 1 : 0.72)
+        const go = goal.clone()
+        if (h && h.i === i && h.leap) { const u = Math.min(1, h.t / 0.42); go.lerp(foe.group.position, u * 0.62); go.y = TOP_Y + Math.sin(u * Math.PI) * 0.6 }
+        g.position.lerp(go, h?.leap && h.i === i ? 1 - Math.exp(-dt * 22) : e)
         g.rotation.y += Math.atan2(Math.sin(want - g.rotation.y), Math.cos(want - g.rotation.y)) * e
-        g.rotation.z += (0 - g.rotation.z) * e
+        g.rotation.z += (-side * x.push * 0.8 - g.rotation.z) * e
+        x.fig.root.rotation.x += (0 - x.fig.root.rotation.x) * e
       }
-      // Jeder Druck am Handy ist ein Schlag, gezeigt werden höchstens sieben pro Sekunde
-      if (fight && k.hits[i] > x.seen && this.t > x.next) {
-        x.seen = k.hits[i]
-        x.next = this.t + 0.14
-        x.fig.jab()
-        this.onSound('punch')
-        if (foe) {
-          foe.fig.ouch()
-          foe.group.rotation.z += side * 0.12
-          const at = foe.fig.headWorld().add(v(side * 0.12, 0, 0.12))
-          if (Math.random() < 0.3) { this.feathers(foe.kind, at, 2); this.smoke(at, 2, 0.05) }
-          if (Math.random() < 0.22) { this.star.position.copy(at); this.star.scale.setScalar(0.1); this.starMax = 0.5; this.star.visible = true; this.shake = 0.04 }
-        }
-      }
-      x.fig.look.lerp(won || !foe ? this.cam.position : foe.group.position.clone().setY(TOP_Y + 0.72), 0.2)
+      x.fig.look.lerp(this.ko === i || !foe ? this.cam.position : foe.group.position.clone().setY(TOP_Y + 0.8), 0.2)
       x.fig.update(dt, this.t)
       x.fig.shed = 0
     })
@@ -1682,7 +2068,7 @@ export class Stage {
       const gap = Math.PI / Math.max(1, n), a = n % 2 ? gap : 0, r = 1.82 + Math.max(0, 0.95 - gap) * 1.35
       this.bring(CROUPIER, a + 0.8, 3.1)
       this.walkTo(a, r, 1.4)
-      go(1.6, () => this.guest?.fig.set('wave'))
+      this.solo(1.6)
     }
     const fig = this.guest!.fig
     if (!this.casino.open) go(s.phase === 'roulette' || s.phase === 'einsatz' ? 0.7 : 0, () => { if (this.casino.show(c.game)) { this.smoke(v(0, 1, 0), 18, 0.22); this.onSound('pop') } })
@@ -1745,12 +2131,37 @@ export class Stage {
       if (s.t >= 1) this.slide = null
     }
     const g = this.guest
+    this.rimT -= dt; this.fog -= dt
+    const lead = g && !g.gone ? g.group.position : this.cops[0]?.group.position
+    this.rim.intensity += ((this.rimT > 0 && lead ? 15 : 0) - this.rim.intensity) * (1 - Math.exp(-dt * 5))
+    if (lead) this.rim.position.copy(lead).multiplyScalar(1.22).setY(lead.y + 1.9)
+    if (this.fog > 0 && lead && Math.random() < dt * 9) this.smoke(v(lead.x + (Math.random() - 0.5) * 1.3, 0.12, lead.z - 0.1 - Math.random() * 0.4), 1, 0.17)
     // Kommt der Don, wird es im Pub düster und rot
-    this.dark += ((g?.kind === DON && !g.gone ? 1 : this.s && hidden(this.s) && this.s.phase !== 'karte' ? 1.25 : g?.kind === UHU ? 0.7 : g?.kind === RICHTER ? 0.3 : this.s?.razzia && this.cops.length ? 0.8 : this.s?.r?.kind === 'finale' && ['answer', 'reveal', 'weiter'].includes(this.s.phase) ? 0.45 : 0) - this.dark) * (1 - Math.exp(-dt * 1.8))
+    this.dark += ((g?.kind === DON && !g.gone ? 1 : this.s && hidden(this.s) && this.s.phase !== 'karte' ? 1.25 : g?.kind === UHU ? 0.7 : g?.kind === KONDOR ? 0.75 : g?.kind === ELSTER && !g.gone ? 0.6 : g?.kind === RICHTER ? 0.3 : this.s?.razzia && this.cops.length ? 0.8 : this.s?.r?.kind === 'finale' && ['answer', 'reveal', 'weiter'].includes(this.s.phase) ? 0.45 : 0) - this.dark) * (1 - Math.exp(-dt * 1.8))
     this.gl.toneMappingExposure = 1.05 * (1 - 0.42 * this.dark)
-    this.glare.color.set(g?.kind === UHU ? '#a25cff' : g?.kind === ELSTER ? '#5f86d8' : '#ff2a18')
-    this.glare.intensity = g?.kind === DON || g?.kind === UHU ? 6.5 * this.dark : g?.kind === ELSTER ? 3 : 0
+    this.glare.color.set(g?.kind === UHU ? '#a25cff' : g?.kind === ELSTER ? '#5f86d8' : g?.kind === KONDOR ? '#6fe0c0' : '#ff2a18')
+    this.glare.intensity = g?.kind === DON || g?.kind === UHU || g?.kind === KONDOR ? 6.5 * this.dark : g?.kind === ELSTER ? 3 : 0
     if (!g) return
+    if (g.air) {
+      const w = g.air
+      w.t += dt
+      this.place(g)
+      g.fig.walking = false
+      g.fig.look.lerp(this.cam.position, 0.15)
+      if (w.turn && Math.random() < dt * 5) this.feathers(g.fig.kind, g.fig.headWorld(), 1)
+      if (w.h < 0 && Math.random() < dt * 16) this.smoke(g.group.position.clone().setY(0.15).add(v((Math.random() - 0.5) * 0.9, 0, (Math.random() - 0.5) * 0.9)), 1, 0.18)
+      if (w.t >= w.dur) {
+        g.air = undefined
+        g.fig.soar = 0
+        g.group.rotation.z = 0
+        if (w.h > 0) { this.smoke(g.group.position.clone().setY(0.2), 9, 0.2); this.onSound('thud'); this.shake = Math.max(this.shake, w.turn ? 0.08 : 0.4) }
+        w.land()
+      }
+      this.glare.position.copy(g.group.position).multiplyScalar(0.55).setY(2.3)
+      g.fig.update(dt, this.t)
+      g.fig.shed = 0
+      return
+    }
     const x = this.seat(g.at), pos = () => v(Math.sin(g.a) * g.r, 0, -Math.cos(g.a) * g.r)
     const was = pos()
     if (g.way) {
@@ -1776,6 +2187,7 @@ export class Stage {
     g.fig.look.lerp(x && !moving ? x.fig.headWorld() : this.shot.kind === 'boss' ? this.cam.position : v(0, 1.2, 0), 0.15)
     this.glare.position.copy(p).multiplyScalar(0.55).setY(2.3)
     g.fig.update(dt, this.t)
+    if (g.fig.fume) { this.smoke(g.fig.fume, 1, 0.045); g.fig.fume = null }
     if (g.fig.shed) { this.feathers(g.fig.kind, g.fig.headWorld(), Math.min(4, g.fig.shed)); g.fig.shed = 0 }
   }
 

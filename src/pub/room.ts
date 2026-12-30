@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { ball, box, bricks, canvasTex, cyl, Kit, lathe, planks, rng, speckle, std, uv, wood } from './kit'
+import { ball, box, bricks, canvasTex, cyl, damask, Kit, lathe, leather as hide, planks, plaster, rich, rng, std, uv, wood } from './kit'
 
 export const TABLE_R = 1.5
 export const FELT_R = 1.33
@@ -20,23 +20,24 @@ function halo(color: string, size: number, opacity: number) {
   return s
 }
 
+const v = (x = 0, y = 0, z = 0) => new T.Vector3(x, y, z)
 /** Der Pub: Dielen, Täfelung, Bar mit Flaschenwand, Kamin, Fenster, Lampen und der runde Tisch. */
 export function buildRoom(scene: T.Scene) {
   const r = rng(42)
-  const dark = std({ map: wood(20, 15), roughness: 0.5, color: '#ffffff' })
-  const mid = std({ map: wood(23, 24, 9), roughness: 0.45 })
-  const oak = std({ map: wood(27, 34, 4), roughness: 0.42 })
+  const dark = rich(wood(20, 15), 1.4, 0.34, 0.68)
+  const mid = rich(wood(23, 24, 9), 1.4, 0.3, 0.64)
+  const oak = rich(wood(27, 34, 4), 1.2, 0.2, 0.5)
   const brass = std({ color: '#c9973f', metalness: 1, roughness: 0.26 })
   const black = std({ color: '#17130f', roughness: 0.55, metalness: 0.4 })
-  const leather = std({ color: '#5a1f1a', roughness: 0.42 })
-  const green = std({ map: speckle('#23402f', 0.07), roughness: 0.95 })
-  const cream = std({ map: speckle('#cdb88c', 0.06, 8), roughness: 0.95 })
-  const brick = std({ map: bricks(), roughness: 0.95 })
+  const leather = rich(hide('#6a231c'), 2, 0.34, 0.62)
+  const green = rich(damask('#1d3b2a', '#2b5239'), 0.8, 0.5, 0.95)
+  const cream = rich(plaster('#cbb487'), 3, 0.86, 1)
+  const brick = rich(bricks(), 7, 0.8, 1)
   const k = new Kit()
 
   // Boden, Wände, Decke
   const floorT = planks(25, 30)
-  const floor = new T.Mesh(uv(new T.PlaneGeometry(W * 2, W * 2), 3.2, 3.2), std({ map: floorT, bumpMap: floorT, bumpScale: 1.2, roughness: 0.42 }))
+  const floor = new T.Mesh(uv(new T.PlaneGeometry(W * 2, W * 2), 1.7, 3.2), rich(floorT, 3, 0.36, 0.82, {}, 60))
   floor.rotation.x = -Math.PI / 2
   floor.receiveShadow = true
   scene.add(floor)
@@ -56,7 +57,7 @@ export function buildRoom(scene: T.Scene) {
     const a = (w * Math.PI) / 2
     const at = (x: number, y: number, z: number): [number, number, number] => [x * Math.cos(a) + z * Math.sin(a), y, -x * Math.sin(a) + z * Math.cos(a)]
     const upper = w % 2 ? cream : green
-    k.add(uv(new T.PlaneGeometry(W * 2, H), 4, 1.4), upper, at(0, H / 2, -W), [0, a, 0])
+    k.add(uv(new T.PlaneGeometry(W * 2, H), w % 2 ? 4 : 11, w % 2 ? 1.4 : 3.65), upper, at(0, H / 2, -W), [0, a, 0])
     k.add(box(W * 2, 1.25, 0.06, 0.005), dark, at(0, 0.62, -W + 0.03), [0, a, 0])
     for (let i = 0; i < 12; i++) {
       const x = -W + 0.47 + i * 0.934
@@ -93,7 +94,7 @@ export function buildRoom(scene: T.Scene) {
   k.add(box(6.5, 0.18, 0.42, 0.03), mid, [0, 3.08, sz]).add(box(6.7, 0.06, 0.5, 0.02), oak, [0, 3.19, sz])
   const back = std({ color: '#5c3a17', emissive: '#e08a2c', emissiveIntensity: 0.34, roughness: 0.6 })
   for (const x of [-2.05, 0, 2.05]) k.add(new T.PlaneGeometry(1.88, 2), back, [x, 2, sz - 0.14])
-  const glassMats = ['#3f7d3a', '#8a4b16', '#c88a2a', '#24485e', '#7a1f1f', '#d9cfa8', '#2d2a26'].map((c) => std({ color: c, roughness: 0.12, metalness: 0.1, emissive: c, emissiveIntensity: 0.16 }))
+  const glassMats = ['#3f7d3a', '#8a4b16', '#c88a2a', '#24485e', '#7a1f1f', '#d9cfa8', '#2d2a26'].map((c) => std({ color: c, roughness: 0.07, emissive: c, emissiveIntensity: 0.2 }))
   const bottles = [
     lathe([[0, 0], [0.042, 0], [0.044, 0.02], [0.044, 0.2], [0.016, 0.27], [0.015, 0.36], [0.02, 0.365], [0, 0.37]], 14),
     lathe([[0, 0], [0.052, 0], [0.054, 0.02], [0.05, 0.16], [0.02, 0.22], [0.019, 0.28], [0.026, 0.285], [0, 0.31]], 14),
@@ -110,7 +111,7 @@ export function buildRoom(scene: T.Scene) {
       if (r() > 0.3) k.add(cyl(0.048, 0.048, 0.075, 14), label, [x, y + 0.1, sz + 0.055])
     }
   }
-  for (const sx of [-2.05, 0, 2.05]) for (let i = 0; i < 11; i++) k.add(lathe([[0, 0], [0.032, 0], [0.042, 0.13], [0.04, 0.13], [0.03, 0.01], [0, 0.01]], 12), std({ color: '#d9e2dc', roughness: 0.1, transparent: true, opacity: 0.45 }), [sx - 0.8 + i * 0.16, 2.62, sz + 0.02])
+  for (const sx of [-2.05, 0, 2.05]) for (let i = 0; i < 11; i++) k.add(lathe([[0, 0], [0.032, 0], [0.042, 0.13], [0.04, 0.13], [0.03, 0.01], [0, 0.01]], 12), std({ color: '#d9e2dc', roughness: 0.1, transparent: true, opacity: 0.22 }), [sx - 0.8 + i * 0.16, 2.62, sz + 0.02])
   // Barhocker
   for (const x of [-2.5, -1.5, 1.5, 2.5]) {
     const z = bz + 0.95
@@ -168,10 +169,25 @@ export function buildRoom(scene: T.Scene) {
     for (let i = 0; i < 90; i++) { g.strokeStyle = `rgba(200,220,240,${q() * 0.25})`; const x = q() * w, y = q() * h; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 3, y + 14); g.stroke() }
   })
   const skyMat = new T.MeshBasicMaterial({ map: sky })
+  const windows: { whole: T.Group; broken: T.Group; at: T.Vector3 }[] = []
   for (const z of [-2.3, 2.3]) {
     k.add(new T.PlaneGeometry(1.5, 1.5), skyMat, [W - 0.02, 2.15, z], [0, -Math.PI / 2, 0])
-    for (const [y, zz, hh, d] of [[1.38, 0, 0.1, 1.7], [2.92, 0, 0.1, 1.7], [2.15, -0.8, 1.6, 0.1], [2.15, 0.8, 1.6, 0.1], [2.15, 0, 1.5, 0.045], [2.45, 0, 0.045, 1.5]]) k.add(box(0.1, hh, d, 0.01), mid, [W - 0.06, y, z + zz])
+    for (const [y, zz, hh, d] of [[1.38, 0, 0.1, 1.7], [2.92, 0, 0.1, 1.7], [2.15, -0.8, 1.6, 0.1], [2.15, 0.8, 1.6, 0.1]]) k.add(box(0.1, hh, d, 0.01), mid, [W - 0.06, y, z + zz])
     k.add(box(0.26, 0.05, 1.8, 0.015), oak, [W - 0.12, 1.32, z])
+    // Scheibe mit Sprossen als eigenes Teil, dahinter die Zacken, die nach dem Durchkrachen stehen bleiben
+    const whole = new T.Group(), broken = new T.Group(), sash = new Kit(), jag = new T.Shape(), pane = std({ color: '#bcd8ea', roughness: 0.06, transparent: true, opacity: 0.13 }), edge = std({ color: '#d6ecf8', roughness: 0.1, transparent: true, opacity: 0.5, side: T.DoubleSide })
+    sash.add(box(0.1, 1.5, 0.045, 0.01), mid, [W - 0.06, 2.15, z]).add(box(0.1, 0.045, 1.5, 0.01), mid, [W - 0.06, 2.45, z]).add(box(0.012, 1.5, 1.5, 0.002), pane, [W - 0.05, 2.15, z])
+    sash.build(whole)
+    jag.moveTo(-0.76, -0.76); jag.lineTo(0.76, -0.76); jag.lineTo(0.76, 0.76); jag.lineTo(-0.76, 0.76); jag.closePath()
+    const hole = new T.Path()
+    for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI * 2, q = (i % 2 ? 0.5 : 0.68) + r() * 0.09, m = Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))); hole[i ? 'lineTo' : 'moveTo']((Math.cos(a) / m) * q * 0.98, (Math.sin(a) / m) * q * 0.98) }
+    jag.holes.push(hole)
+    const teeth = new T.Mesh(new T.ShapeGeometry(jag), edge)
+    teeth.position.set(W - 0.05, 2.15, z); teeth.rotation.y = -Math.PI / 2
+    broken.add(teeth)
+    broken.visible = false
+    scene.add(whole, broken)
+    windows.push({ whole, broken, at: v(W - 0.1, 2.15, z) })
     for (const s of [-1, 1]) for (let i = 0; i < 4; i++) k.add(cyl(0.05, 0.06, 1.75, 10), leather, [W - 0.13, 2.15, z + s * (0.78 + i * 0.07)])
     k.add(cyl(0.02, 0.02, 2.3, 10), brass, [W - 0.13, 3.04, z], [Math.PI / 2, 0, 0])
   }
@@ -237,37 +253,42 @@ export function buildRoom(scene: T.Scene) {
 
   // ---- Tisch ----
   const t = new Kit()
-  const rail = std({ color: '#3a1c12', roughness: 0.34 })
+  const rail = rich(hide('#4a2316', 31), 1.6, 0.26, 0.5, { clearcoat: 0.35, clearcoatRoughness: 0.35 })
   t.add(lathe([[0.55, 0], [0.62, 0.02], [0.6, 0.08], [0.26, 0.16], [0.17, 0.3], [0.2, 0.5], [0.34, 0.64], [0.62, 0.72], [0.62, 0.74], [0, 0.74]], 48), mid)
   t.add(uv(cyl(TABLE_R - 0.03, TABLE_R - 0.1, 0.07, 96), 4, 1), mid, [0, 0.75, 0])
-  t.add(new T.TorusGeometry(TABLE_R - 0.085, 0.085, 20, 120), rail, [0, 0.8, 0], [Math.PI / 2, 0, 0], [1, 1, 0.62])
+  t.add(uv(new T.TorusGeometry(TABLE_R - 0.085, 0.085, 24, 140), 14, 1.2), rail, [0, 0.8, 0], [Math.PI / 2, 0, 0], [1, 1, 0.62])
   t.add(new T.TorusGeometry(FELT_R + 0.004, 0.009, 8, 120), brass, [0, TOP_Y + 0.004, 0], [Math.PI / 2, 0, 0])
   for (let i = 0; i < 48; i++) t.add(ball(0.011, 8), brass, [Math.cos((i / 48) * 6.2832) * (TABLE_R - 0.002), 0.775, Math.sin((i / 48) * 6.2832) * (TABLE_R - 0.002)])
-  const feltT = canvasTex(1024, 1024, (g, w) => {
-    g.fillStyle = '#0f5a35'; g.fillRect(0, 0, w, w)
+  const feltT = canvasTex(2048, 2048, (g, w) => {
+    g.fillStyle = '#0c5130'; g.fillRect(0, 0, w, w)
     const q = rng(77)
-    for (let i = 0; i < 60000; i++) { g.strokeStyle = q() > 0.5 ? 'rgba(255,255,255,.045)' : 'rgba(0,0,0,.08)'; const x = q() * w, y = q() * w, a = q() * 6.3; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * 5, y + Math.sin(a) * 5); g.stroke() }
-    g.strokeStyle = 'rgba(236,205,130,.55)'; g.lineWidth = 3; g.beginPath(); g.arc(w / 2, w / 2, w * 0.335, 0, 7); g.stroke()
-    g.lineWidth = 1.3; g.beginPath(); g.arc(w / 2, w / 2, w * 0.326, 0, 7); g.stroke()
+    for (let i = 0; i < 150000; i++) { g.strokeStyle = q() > 0.5 ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.1)'; const x = q() * w, y = q() * w, a = q() * 6.3; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * 5, y + Math.sin(a) * 5); g.stroke() }
+    g.strokeStyle = 'rgba(236,205,130,.55)'; g.lineWidth = 6; g.beginPath(); g.arc(w / 2, w / 2, w * 0.335, 0, 7); g.stroke()
+    g.lineWidth = 2.6; g.beginPath(); g.arc(w / 2, w / 2, w * 0.326, 0, 7); g.stroke()
   })
-  t.add(new T.CircleGeometry(FELT_R, 96), std({ map: feltT, roughness: 1 }), [0, TOP_Y, 0], [-Math.PI / 2, 0, 0])
+  t.add(new T.CircleGeometry(FELT_R, 96), std({ map: feltT, bumpMap: feltT, bumpScale: 1.6, roughness: 1 }), [0, TOP_Y, 0], [-Math.PI / 2, 0, 0])
   t.build(scene)
-  const rug = new T.Mesh(new T.CircleGeometry(2.75, 80), std({ map: canvasTex(1024, 1024, (g, w) => {
+  const rugT = canvasTex(2048, 2048, (g, w) => {
+    g.scale(2, 2); w /= 2
     const c = w / 2
     const ring = (rr: number, col: string) => { g.fillStyle = col; g.beginPath(); g.arc(c, c, c * rr, 0, 7); g.fill() }
     ring(1, '#c9a35a'); ring(0.975, '#5d1d1a'); ring(0.9, '#c9a35a'); ring(0.888, '#173d2b'); ring(0.76, '#c9a35a'); ring(0.75, '#6a211c')
     g.fillStyle = '#c9a35a'
     for (let i = 0; i < 40; i++) { const a = (i / 40) * 6.2832; g.save(); g.translate(c + Math.cos(a) * c * 0.825, c + Math.sin(a) * c * 0.825); g.rotate(a); g.beginPath(); g.moveTo(0, -20); g.lineTo(13, 0); g.lineTo(0, 20); g.lineTo(-13, 0); g.fill(); g.restore() }
     const q = rng(3)
-    for (let i = 0; i < 40000; i++) { g.fillStyle = `rgba(0,0,0,${q() * 0.13})`; g.fillRect(q() * w, q() * w, 2, 2) }
-  }), roughness: 1 }))
+    // Ranken im roten Feld, dann Knüpfflor
+    g.lineWidth = 3
+    for (const [rr, n] of [[0.937, 60], [0.66, 32]] as const) for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832; g.save(); g.translate(c + Math.cos(a) * c * rr, c + Math.sin(a) * c * rr); g.rotate(a); g.strokeStyle = '#c9a35a'; g.beginPath(); g.arc(0, 0, rr > 0.9 ? 8 : 16, 0.6, 5.4); g.stroke(); g.fillStyle = i % 2 ? '#1f5a3d' : '#d9c08a'; g.beginPath(); g.arc(0, 0, rr > 0.9 ? 3 : 6, 0, 7); g.fill(); g.restore() }
+    for (let i = 0; i < 170000; i++) { g.fillStyle = q() > 0.55 ? `rgba(255,235,205,${q() * 0.1})` : `rgba(0,0,0,${q() * 0.24})`; g.fillRect(q() * w, q() * w, 1, 2.6) }
+  })
+  const rug = new T.Mesh(new T.CircleGeometry(2.75, 80), std({ map: rugT, bumpMap: rugT, bumpScale: 3, roughness: 1 }))
   rug.rotation.x = -Math.PI / 2
   rug.position.y = 0.006
   rug.receiveShadow = true
   scene.add(rug)
 
   // ---- Licht ----
-  scene.add(new T.HemisphereLight('#ffdcb0', '#3b2415', 0.62))
+  scene.add(new T.HemisphereLight('#ffe2c0', '#4a3020', 0.8))
   const spot = new T.SpotLight('#ffd49a', 40, 9, 1.02, 0.75, 1.7)
   spot.position.set(0, 3.5, 0.15)
   spot.target.position.set(0, 0.5, 0)
@@ -296,7 +317,7 @@ export function buildRoom(scene: T.Scene) {
     const l = new Kit()
     l.add(lathe([[0.02, 0.2], [0.05, 0.19], [0.09, 0.15], [0.3, 0.02], [0.32, 0], [0.31, 0], [0.085, 0.13], [0, 0.15]], 48), std({ color: '#14442f', roughness: 0.22, metalness: 0.25, side: T.DoubleSide }))
     l.add(new T.TorusGeometry(0.315, 0.008, 8, 60), brass, [0, 0, 0], [Math.PI / 2, 0, 0]).add(cyl(0.028, 0.04, 0.07), brass, [0, 0.22, 0]).add(cyl(0.006, 0.006, 3, 6), black, [0, 1.75, 0])
-    l.add(ball(0.065, 18), new T.MeshBasicMaterial({ color: '#fff0cc' }), [0, 0.04, 0])
+    l.add(ball(0.065, 18), new T.MeshBasicMaterial({ color: new T.Color('#fff0cc').multiplyScalar(5) }), [0, 0.04, 0])
     l.build(g, false, false)
     const h = halo('#ffc878', 1.5, 0.5)
     h.position.y = -0.02
@@ -319,6 +340,8 @@ export function buildRoom(scene: T.Scene) {
   scene.add(dust)
 
   return {
+    /** Fenster zerbrechen oder wieder heil machen, zurück kommt die Mitte der Scheibe */
+    smash(i: number, on = true) { const w = windows[i]; w.whole.visible = !on; w.broken.visible = on; return w.at.clone() },
     update(t: number, camY: number) {
       flame.uniforms.t.value = t
       const f = 0.82 + Math.sin(t * 9) * 0.07 + Math.sin(t * 23.7) * 0.06 + Math.sin(t * 5.3) * 0.07

@@ -3,11 +3,14 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { CardId, Kind, Mod, Player } from './engine'
 
 export const COLORS = ['#c8482f', '#2468b0', '#d9981c', '#7650b0', '#13988c', '#d94c84', '#4f8a35', '#3a3d48', '#7d8a99', '#7d4f2e',
-  // 10 bis 14 Sonderfiguren, 15 bis 21 wieder wählbar, ab 22 Sonderfiguren
-  '#b9b5ab', '#25262f', '#33323a', '#6b4022', '#1c2440', '#8c5a86', '#3f8f96', '#a3702c', '#a82a3a', '#5c7fb8', '#6f7a4a', '#2b2740', '#33507c', '#2a2d38', '#5a2f7d', '#7a1f2b', '#6b5a3a', '#a03a44']
+  // 10 bis 14 Sonderfiguren, 15 bis 20 wieder wählbar, 21 bis 30 Sonderfiguren
+  '#b9b5ab', '#25262f', '#33323a', '#6b4022', '#1c2440', '#8c5a86', '#3f8f96', '#a3702c', '#a82a3a', '#5c7fb8', '#6f7a4a', '#2b2740', '#33507c', '#2a2d38', '#5a2f7d', '#7a1f2b', '#6b5a3a', '#a03a44', '#6d2036', '#2f7d3a', '#8a5a34',
+  // 31 bis 39 wieder wählbar, 40 Feuerwehr
+  '#8fa9c9', '#c98648', '#a83296', '#e5622a', '#566a80', '#0b7fa8', '#9c7a3c', '#8d7f6c', '#3b3fb0', '#b3261e', '#8f1d2c']
 /** Die Pechvögel, gleiche Reihenfolge wie COLORS und die Figuren im Pub */
 export const LOOKS = ['Gockel Günther', 'Papagei Paco', 'Ente Elfriede', 'Eule Eulalia', 'Pfau Fabrizio', 'Flamingo Fiona', 'Tukan Toni', 'Pinguin Pit', 'Kakadu Karla', 'Pleitegeier Gerd',
-  'Bankvogel', 'Don Krähone', 'Schluckspecht', 'Sheriff', 'Elster Estelle', 'Strauß Stefan', 'Pelikan Pelle', 'Kiwi Kevin', 'Specht Sepp', 'Möwe Moni', 'Dodo Detlef', 'Flattermann', 'Wachtmeister', 'Diebische Elster', 'Uhu Ulf', 'Richter Marabu', 'Kuckuck Kalle', 'Pater Storch']
+  'Bankvogel', 'Don Krähone', 'Schluckspecht', 'Sheriff', 'Elster Estelle', 'Strauß Stefan', 'Pelikan Pelle', 'Kiwi Kevin', 'Specht Sepp', 'Möwe Moni', 'Dodo Detlef', 'Flattermann', 'Wachtmeister', 'Diebische Elster', 'Uhu Ulf', 'Richter Marabu', 'Kuckuck Kalle', 'Pater Storch', 'Baron Kondor', 'Plapperpapagei', 'Spatz Stibitz',
+  'Schwan Siegfried', 'Wiedehopf Wanda', 'Kolibri Kiki', 'Papageitaucher Piet', 'Schuhschnabel Schorsch', 'Eisvogel Elli', 'Rotkehlchen Rudi', 'Gans Gisela', 'Kasuar Kasimir', 'Wasseramsel Wilma', 'Doktor Würger']
 const art = import.meta.glob<string>('./birds/*.webp', { eager: true, import: 'default' })
 export const BIRDS = LOOKS.map((_, i) => art[`./birds/${i}.webp`])
 
@@ -34,7 +37,7 @@ export const ROUND: Record<Kind, { name: string; how: string }> = {
   wer: { name: 'Wer von uns?', how: 'Alle stimmen geheim ab. Dann wettet ihr, wen es trifft.' },
 }
 /** Namen der Extras, die zwischen den Runden kommen */
-export const EXTRA: Record<Exclude<CardId, Kind>, string> = { granate: 'Dynamit', bar: 'Der Barkeeper', roulette: 'Roulette', blackjack: 'Blackjack', kampf: 'Boxkampf', elster: 'Die diebische Elster', uhu: 'Der Wahrsager', razzia: 'Razzia', koffer: 'Schwarzmarkt', hochzeit: 'Hochzeit' }
+export const EXTRA: Record<Exclude<CardId, Kind>, string> = { granate: 'Dynamit', spatz: 'Abstauberrunde', molo: 'Molotow', bar: 'Der Barkeeper', roulette: 'Roulette', blackjack: 'Blackjack', kampf: 'Superhelden-Duell', elster: 'Die diebische Elster', uhu: 'Der Wahrsager', razzia: 'Razzia', koffer: 'Schwarzmarkt', hochzeit: 'Hochzeit', testament: 'Das Testament' }
 export const titleOf = (id: CardId) => (id in EXTRA ? EXTRA[id as keyof typeof EXTRA] : ROUND[id as Kind].name)
 export const MODS: Record<Mod, { name: string; how: string }> = {
   none: { name: '', how: '' },

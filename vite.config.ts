@@ -37,5 +37,5 @@ export default defineConfig({
   })],
   define: { __LAN__: JSON.stringify(lan) },
   server: { host: true, port: 5185, strictPort: true },
-  test: { environment: 'node', include: ['src/**/*.test.ts'] },
+  test: { environment: 'node', include: ['src/**/*.test.{ts,tsx}'] },
 })

@@ -15,12 +15,16 @@ export function portrait(kind: number) {
   s.add(key, key.target, rim, new T.HemisphereLight('#fff4e0', '#b07a50', 1.7))
   const f = new Figure(kind)
   s.add(f.root)
-  f.look.set(0.25, 1.5, 4)
-  const tall = kind === 5 || kind === 15
+  f.still = true
+  // Lange Schnäbel sieht man nur leicht von der Seite
+  f.look.set([17, 33, 36, 38, 32].includes(kind) ? 3.2 : 0.25, 1.5, 4)
+  const tall = [5, 15, 31, 38, 39].includes(kind), wide = kind === 4
   for (let i = 0; i < 160; i++) f.update(1 / 60, i / 60)
-  if (kind === 4) { f.set('cheer'); for (let i = 0; i < 60; i++) f.update(1 / 60, 3 + i / 60) }
-  cam.position.set(0.75, tall ? 1.5 : 1.42, kind === 4 ? 5 : kind === 8 || kind === 18 || kind === 21 || kind >= 22 ? 4.1 : tall ? 3.9 : 3.5)
-  cam.lookAt(0.02, kind === 4 ? 1.2 : tall ? 1.28 : 1.2, 0)
+  if (wide) { f.set('cheer'); for (let i = 0; i < 60; i++) f.update(1 / 60, 3 + i / 60) }
+  cam.position.set(0.75, tall ? 1.5 : 1.42, wide || kind === 41 ? 5 : kind === 8 || kind === 18 || kind === 21 || (kind >= 22 && kind <= 30) || kind === 32 || kind >= 40 || kind === 37 ? 4.1 : tall ? 3.9 : 3.5)
+  cam.lookAt(0.02, wide ? 1.2 : tall ? 1.28 : 1.2, 0)
+  // Der Lichtkegel der Elster würde am Bildrand abgeschnitten
+  s.traverse((o) => { if (o instanceof T.Mesh && o.material.blending === T.AdditiveBlending && o.material.vertexColors) o.visible = false })
   r.render(s, cam)
   const url = r.domElement.toDataURL('image/webp', 0.9)
   r.dispose(); r.forceContextLoss()

@@ -29,7 +29,7 @@ let offset = 0
 const began = Date.now()
 /** Spielzeit (zum Testen beschleunigbar) */
 export const now = () => began + (Date.now() - began) * SPEED + offset
-const fresh = () => newState(load<Stats>('stats', {}), load<number[]>('used4', []), load<Settings | undefined>('settings', undefined))
+const fresh = (): State => ({ ...newState(load<Stats>('stats', {}), load<number[]>('used6', []), load<Settings | undefined>('settings', undefined)), cast: load<State['cast']>('cast', undefined) })
 
 export let code = ''
 let s: State = fresh()
@@ -51,7 +51,7 @@ function changed() {
   snap = { s, v: snap.v + 1 }
   listeners.forEach((f) => f())
   push()
-  if (!BOTS) save('game7', { code, s, at: now() }, sessionStorage)
+  if (!BOTS) save('game8', { code, s, at: now() }, sessionStorage)
 }
 let lastPhase = ''
 function afterStep() {
@@ -59,12 +59,12 @@ function afterStep() {
   if (key === lastPhase) return
   lastPhase = key
   if (s.phase === 'final') save('stats', s.stats)
-  if (s.phase !== 'lobby') save('used4', s.used)
+  if (s.phase !== 'lobby') { save('used6', s.used); save('cast', s.cast) }
 }
 
 export function boot() {
   if (code) return
-  const old = BOTS ? null : load<{ code: string; s: State; at: number } | null>('game7', null, sessionStorage)
+  const old = BOTS ? null : load<{ code: string; s: State; at: number } | null>('game8', null, sessionStorage)
   if (old?.s) {
     code = old.code
     s = old.s
@@ -107,7 +107,7 @@ export function boot() {
         if (m.t === 'bet' || m.t === 'selfStake' || m.t === 'bid') sfx.chips()
         if (m.t === 'buzz') sfx.buzz()
         if (m.t === 'kampf') sfx.chips()
-        if (m.t === 'dieb' || m.t === 'omen' || m.t === 'verhoer') sfx.clink()
+        if (m.t === 'dieb' || m.t === 'omen' || m.t === 'verhoer' || m.t === 'erbe') sfx.clink()
         if (m.t === 'answer' && s.phase === 'heiss' && s.nade?.last) (s.nade.last.ok ? sfx.right : s.nade.last.dup ? sfx.tick : sfx.wrong)()
         if (s.phase === 'blitz' && m.t === 'answer') (s.r!.last!.ok ? sfx.right : sfx.wrong)()
         if (s.r?.kind === 'liste' && m.t === 'answer') (s.r.last!.dup ? sfx.tick : s.r.last!.ok ? sfx.right : sfx.wrong)()
@@ -115,7 +115,7 @@ export function boot() {
         changed()
       }
     },
-  })
+  }, true)
   setInterval(() => {
     const t = now()
     let c = tick(s, t, rng)
@@ -173,6 +173,8 @@ export const host = {
   again() {
     const players = [...s.players, ...(s.waiting ?? [])].filter((p) => p.online)
     const n = fresh()
+    // Damit nächstes Mal bevorzugt auftritt, wer heute gefehlt hat
+    n.cast = s.cast
     n.players = players.map((p) => ({ ...p, chips: START_CHIPS, loans: [], lives: 0, bets: 0, hits: 0, answered: 0, right: 0 }))
     s = n
     changed()

@@ -73,7 +73,25 @@ const RULES: Record<string, [string, RegExp, RegExp?][]> = {
     ['chemie', /Metall/],
   ],
 }
+/** Themen, die quer durch alle alten Kategorien verstreut lagen */
+const ACROSS: [string, RegExp][] = [
+  ['zitate', /ist das Zitat|sagt jemand „|Welche Filmfigur sagt/],
+  ['ussport', /NBA|NFL|NHL|MLB|Super Bowl|Touchdown|Basketball|Baseball|Quarterback/],
+  ['kampf', /Boxer|Boxen|Boxwelt|Wrestl|UFC|Judo|Karate|Taekwondo|Capoeira|Sumo|Muhammad Ali|Kampfsport/],
+  ['flaggen', /auf der Flagge|in der Flagge|hat die Flagge|[Ff]lagge von|als Flagge/],
+  ['usa', /US-Bundesstaat|US-Präsident|Präsident der USA|Bundesstaaten haben die USA|Dollar-Schein|kauften die USA/],
+  ['verkehr', /Führerschein|Promillegrenze|Kreuzung|innerorts|Landstraße|Autobahnschild|Probezeit|Rettungsgasse|Auf welcher Straßenseite|Warndreieck|Tempolimit|Verkehrsschild|Kennzeichen von/],
+  ['luft', /Flugzeug|Fluggesellschaft|Fluglinie|Flughafen|Airbus|Boeing|Kreuzfahrtschiff|Titanic (?:unter|sank)|Backbord|Steuerbord/],
+  ['dino', /Dinosaurier|Saurier|T-Rex|Urmensch|Ötzi|Mammut|Fossil/],
+  ['wetter', /Hurrikan|Tornado|Wirbelsturm|Windstärke|Regenbogen|Hygrometer|Erdbeben|Fallwind/],
+  ['urlaub', /Mit welcher Währung bezahlt/],
+  ['gruender', /Wer gründete|Aus welchem Land kommt die Marke|Aus welchem Land stammt Spotify/],
+  ['werkzeug', /Schraube|Stromkabel|Dübel|Steckdose/],
+  ['recht', /Gericht\b|Bundesverfassungsgericht|Strafgesetz|Gewährleistung|strafmündig/],
+  ['fitness', /Muskel|Hantel|Trizeps|Bizeps|Kalorien/],
+]
 export function sort(q: Question): Question {
+  if (!['falle', 'emoji', 'stimmts', 'schaetz', 'werbung', 'abk', 'haupt', 'autos'].includes(q.c) || (q.c === 'autos' && ACROSS[5][1].test(q.q))) { const x = ACROSS.find(([, r]) => r.test(q.q)); if (x) return { ...q, c: x[0] } }
   if (q.c === 'musik' && !/deutschen Song/.test(q.q) ? RAP.test(q.q + q.a[0]) : q.c === 'musik' && RAP.test(q.a[0])) return { ...q, c: 'rap' }
   const hit = RULES[q.c]?.find(([, x]) => x.test(q.q))
   return hit ? { ...q, c: hit[0] } : q

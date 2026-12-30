@@ -61,6 +61,7 @@ export function botMove(s: State, pid: string, rng: () => number): Msg | null {
       const a = LISTS[r.li].a
       return { t: 'answer', text: rng() < 0.75 ? a[Math.floor(rng() * a.length)][0] : 'Banane ' + r.count, n: r.count }
     }
+    case 'emoji': return r.emo!.hit.includes(pid) || rng() > 0.35 ? null : { t: 'answer', text: rng() < 0.3 ? q.a[0] : 'Banane' }
     case 'buzz':
       return !r.locked.includes(pid) && (r.kind === 'team' ? teamOf(r, pid) : r.who.includes(pid)) ? { t: 'buzz' } : null
     case 'say': return dummTurn(s) === pid ? reply() : null

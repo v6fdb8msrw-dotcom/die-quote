@@ -365,7 +365,7 @@ export class Stage {
       case 'koffer': case 'auf': return this.smuggle(s)
       case 'hochzeit': case 'scheidung': return this.wedding(s)
       case 'testament': case 'erbe': case 'siegel': case 'erbt': return this.ghost(s)
-      case 'lie': case 'poll': return at('top')
+      case 'lie': case 'poll': case 'emoji': case 'geloest': return at('top')
       case 'bid': return at('wide')
       case 'sold': return at('close', [who])
       case 'blitz': case 'liste': return at('close', [who], 1.2)
@@ -452,6 +452,8 @@ export class Stage {
           case 'poll': m = r.polls[p.id] ? 'idle' : 'think'; break
           case 'wahl': if (mine) m = 'think'; break
           case 'sold': if (mine) m = 'cheer'; break
+          case 'emoji': m = r.emo!.hit.includes(p.id) ? 'cheer' : 'think'; break
+          case 'geloest': m = r.emo!.hit.includes(p.id) ? 'cheer' : 'sad'; break
           case 'blitz': case 'liste': if (mine) m = 'ready'; break
           case 'buzz': m = (r.kind === 'team' ? r.teams.A.includes(p.id) || r.teams.B.includes(p.id) : r.who.includes(p.id)) && !r.locked.includes(p.id) ? 'ready' : 'idle'; break
           case 'say': if (dummTurn(s) === p.id) m = 'think'; break

@@ -3,12 +3,12 @@ import { STUFEN } from './fragen/stufen'
 import { Heart, Maximize, Pause, Play, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import QRCode from 'qrcode'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { asked, beatOf, leftOver, bombOf, cardDue, cardOf, HALF, halfOrder, here, knows, donAt, up, BAD, BOUNTY, DUEL, climbing, suspects, extraOf, hidden, omenText, tipPay, GOOD, LENGTHS, STEPS, turnOf, worth, SHERIFF, VISITS, LIST_PAY, LIST_RANGES, missOpen, answering, bettors, bluffOrder, closest, debt, dummTurn, elected, isSingle, minutes, nearPot, num, off, pollCount, PRIZE, questionVisible, RANGES, ranking, revealOrder, SPECIALS, teamOf, type Player, type State } from './engine'
+import { asked, beatOf, leftOver, bombOf, cardDue, cardOf, HALF, halfOrder, here, knows, donAt, up, BAD, BOUNTY, DUEL, climbing, suspects, extraOf, hidden, omenText, tipPay, GOOD, LENGTHS, STEPS, turnOf, worth, SHERIFF, VISITS, EMOJIS, type Kind, LIST_PAY, LIST_RANGES, missOpen, answering, bettors, bluffOrder, closest, debt, dummTurn, elected, isSingle, minutes, nearPot, num, off, pollCount, PRIZE, questionVisible, RANGES, ranking, revealOrder, SPECIALS, teamOf, type Player, type State } from './engine'
 import { colorOf, handValue, isBlackjack } from './casino'
 import { LIST_MISSES, LIST_NEED, LISTS } from './lists'
 import { code, getSnap, host, now, subscribe } from './host'
 import { joinBase, LOCAL } from './net'
-import { Avatar, BIRDS, Chip, COLORS, Count, fmt, LETTERS, Logo, LOOKS, MODS, Pop, q1, ROUND, signed, titleOf, Wipe, WIPE_MID } from './parts'
+import { Avatar, BIRDS, Chip, COLORS, Count, fmt, LETTERS, Logo, LOOKS, MODS, Pop, q1, picUrl, ROUND, signed, titleOf, Wipe, WIPE_MID } from './parts'
 import { fill, RULES } from './regeln'
 import { ROLL } from './pub/casino'
 import { Stage } from './pub/stage'
@@ -37,6 +37,7 @@ function Plate({ s, p, stage }: { s: State; p: Player; stage: Stage | null }) {
   let mark = ''
   if (r) {
     if ((s.phase === 'answer' && answering(s).length > 1 && r.typed[p.id] !== undefined) || (s.phase === 'lie' && r.lies[p.id] !== undefined) || (s.phase === 'poll' && r.polls[p.id])) mark = 'fertig'
+    if (r.emo && ['emoji', 'geloest'].includes(s.phase) && r.emo.hit.includes(p.id)) mark = `${r.emo.hit.indexOf(p.id) + 1}.`
     if (s.phase === 'bid' && r.bids[p.id] !== undefined) mark = 'hat geboten'
     if (s.phase === 'weiter') mark = r.fallen!.includes(p.id) ? 'gestürzt' : r.out![p.id] !== undefined ? 'ausgestiegen' : r.go![p.id] !== undefined ? 'entschieden' : ''
     if (s.phase === 'bet' && s.jail?.pid === p.id) mark = 'im Käfig'
@@ -88,14 +89,14 @@ function Timer({ s }: { s: State }) {
       const f = s.total ? Math.max(0, left / s.total) : 0
       if (bar.current) { bar.current.style.transform = `scaleX(${f})`; bar.current.className = f < 0.2 ? 'hot' : '' }
       const sec = Math.ceil(left / 1000)
-      if (sec !== beep && sec > 0 && sec <= 5 && ['bet', 'answer', 'say', 'buzz', 'stoss', 'schnapp', 'stake', 'lie', 'bid', 'poll', 'blitz', 'liste', 'wahl', 'wurf', 'weiter', 'kampf', 'raten', 'uhu', 'verhoer', 'koffer', 'erbe', 'tresen', 'roulette', 'einsatz', 'karten'].includes(s.phase) && s.pausedLeft === null) sfx.tick()
+      if (sec !== beep && sec > 0 && sec <= 5 && ['bet', 'answer', 'say', 'buzz', 'stoss', 'schnapp', 'stake', 'lie', 'bid', 'poll', 'blitz', 'liste', 'emoji', 'wahl', 'wurf', 'weiter', 'kampf', 'raten', 'uhu', 'verhoer', 'koffer', 'erbe', 'tresen', 'roulette', 'einsatz', 'karten'].includes(s.phase) && s.pausedLeft === null) sfx.tick()
       beep = sec
       raf = requestAnimationFrame(loop)
     }
     loop()
     return () => cancelAnimationFrame(raf)
   }, [s.seq, s.until, s.pausedLeft, s.total, s.phase])
-  return ['stake', 'bet', 'answer', 'buzz', 'stoss', 'schnapp', 'say', 'vote', 'weiter', 'kampf', 'raten', 'uhu', 'verhoer', 'koffer', 'erbe', 'double', 'lie', 'bid', 'poll', 'blitz', 'liste', 'aim', 'wurf', 'heiss', 'karte', 'wahl', 'tresen', 'roulette', 'einsatz', 'karten'].includes(s.phase) ? <div className="timer" aria-hidden><div ref={bar} /></div> : null
+  return ['stake', 'bet', 'answer', 'buzz', 'stoss', 'schnapp', 'say', 'vote', 'weiter', 'kampf', 'raten', 'uhu', 'verhoer', 'koffer', 'erbe', 'double', 'lie', 'bid', 'poll', 'blitz', 'liste', 'emoji', 'aim', 'wurf', 'heiss', 'karte', 'wahl', 'tresen', 'roulette', 'einsatz', 'karten'].includes(s.phase) ? <div className="timer" aria-hidden><div ref={bar} /></div> : null
 }
 
 /** Wo die Anzeige liegt: auf dem Filz, als Band unten, als Tafel rechts oder groß in der Mitte. */
@@ -118,7 +119,7 @@ function place(s: State, potView: boolean): string {
   if (s.phase === 'title' && VISITS.includes(k!)) return k === 'kopfgeld' ? 'side wait' : 'lower wait'
   if (s.phase === 'title') return k === 'normal' ? 'lower' : 'splash'
   if (s.phase === 'karte') return 'splash'
-  if (s.phase === 'lie' || s.phase === 'poll') return 'felt'
+  if (['lie', 'poll', 'emoji', 'geloest'].includes(s.phase)) return 'felt'
   if (s.phase === 'bet' && k === 'bluff') return 'side'
   if (s.phase === 'bet') return questionVisible(s) && !potView && !s.papagei?.at ? 'felt' : 'lower'
   if (s.phase === 'answer') return k === 'all' || k === 'near' || k === 'geier' || k === 'don' || k === 'finale' ? 'felt' : 'lower'
@@ -328,6 +329,7 @@ export function Center({ s }: { s: State }) {
   const long = (x: string) => (x.length > 70 || (q.opts && !r.ask) ? 'q long' : 'q')
 
   if (s.phase === 'lie') return <Pop className="center">{cat}<h2 className={long(q.q)}>{q.q}</h2><p>Erfindet eine Antwort, die die anderen glauben.</p><p>{Object.keys(r.lies).length} von {n} Lügen sind fertig</p></Pop>
+  if (r.emo && (s.phase === 'emoji' || s.phase === 'geloest')) return <Riddle s={s} />
   if (s.phase === 'poll') return <Pop className="center"><h2 className={long(r.ask!)}>{r.ask}</h2><p>Stimmt geheim am Handy ab.</p><p>{Object.keys(r.polls).length} von {n} haben abgestimmt</p></Pop>
   if (s.phase === 'bid' && r.kind === 'finale') return <Pop className="center">{cat}<h2 className="big">Wie hoch traut ihr euch?</h2><p>Drei Fragen, jede schwerer. Euer Einsatz kommt 2-, 4- oder 8-fach zurück.</p><p>{Object.keys(r.bids).length} von {n} haben gesetzt</p></Pop>
   if (s.phase === 'weiter') return <Climb s={s} cat={cat} />
@@ -371,7 +373,7 @@ export function Center({ s }: { s: State }) {
     return (
       <Pop className="center" key="bet">
         {cat}{score}
-        {visible && <><h2 className={long(r.ask ?? q.q)}>{r.ask ?? q.q}</h2>{!r.ask && <Opts q={q} tol={r.kind !== 'near'} />}</>}
+        {visible && <>{!r.ask && <Show q={q} fresh />}<h2 className={long(r.ask ?? q.q)}>{r.ask ?? q.q}</h2>{!r.ask && <Opts q={q} tol={r.kind !== 'near'} />}</>}
         {!visible && r.kind !== 'normal' && r.kind !== 'duel' && <h2 className="q">{r.kind === 'dumm' ? 'Wer fliegt als Erster?' : r.kind === 'geier' ? `Weiß ${name(s, who)} das?` : r.kind === 'blitz' ? `Wie viele Punkte holt ${name(s, who)}?` : 'Wie viel ist euch euer Team wert?'}</h2>}
         {r.kind === 'near' && <p>Wer ist am nächsten dran? Euch selbst zählt ihr nicht mit.</p>}
         {r.kind === 'wer' && <p>Wer hat die meisten Stimmen bekommen?</p>}
@@ -413,6 +415,7 @@ export function Center({ s }: { s: State }) {
     <Pop className="center" key={r.q + s.phase}>
       {r.doubling > 0 && <div className="cat">Doppelt oder nichts: {fmt(r.doubling)}</div>}
       {!r.doubling && cat}{score}
+      <Show q={q} fresh={isBlind(r.kind) || r.mod === 'blind'} />
       <h2 className={long(q.q)}>{q.q}</h2>
       <Opts q={q} solved={solved} tol={r.kind !== 'near'} />
       {r.kind === 'near' && <p className="tol">Im Topf: {fmt(up(s, nearPot(n)))} Chips, genau getroffen das Doppelte</p>}
@@ -430,6 +433,29 @@ export function Center({ s }: { s: State }) {
         </>
       )}
     </Pop>
+  )
+}
+
+const isBlind = (k: Kind) => k === 'duel' || k === 'team' || k === 'all'
+/** Bild zur Frage, oder die Stationen, die nacheinander erscheinen (`fresh`: Die Frage ist gerade erst zu sehen) */
+function Show({ q, fresh }: { q: Question; fresh?: boolean }) {
+  if (q.pic) return <motion.img className="foto" src={picUrl(q.pic)} alt="" initial={fresh ? { opacity: 0, scale: 0.86, rotate: -2 } : false} animate={{ opacity: 1, scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 190, damping: 18 }} />
+  if (!q.steps) return null
+  return <ol className="steps">{q.steps.map((x, i) => <motion.li key={i} initial={fresh ? { opacity: 0, x: -24 } : false} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.3, type: 'spring', stiffness: 220, damping: 18 }}>{x}</motion.li>)}</ol>
+}
+/** Ganze Emojis, nicht deren Einzelteile (Familien, Flaggen und Berufe bestehen aus mehreren Zeichen) */
+const glyphs = (x: string) => [...new Intl.Segmenter('de', { granularity: 'grapheme' }).segment(x)].map((y) => y.segment).filter((y) => y.trim())
+function Riddle({ s }: { s: State }) {
+  const r = s.r!, e = r.emo!, q = asked(r), i = q.q.indexOf('?') + 1, all = glyphs(q.q.slice(i)), done = s.phase === 'geloest'
+  const gap = Math.min(2, 8 / all.length)
+  return (
+    <div className="center riddle">
+      <h2>{q.q.slice(0, i)}</h2>
+      <div className="emos" key={r.count}>{all.map((x, k) => <motion.span key={k} initial={done ? false : { opacity: 0, scale: 0, rotate: -40 }} animate={{ opacity: 1, scale: 1, rotate: 0 }} transition={{ delay: 0.4 + k * gap, type: 'spring', stiffness: 260, damping: 13 }}>{x}</motion.span>)}</div>
+      {done
+        ? <><motion.div className="solution ok" initial={{ rotateX: 90, opacity: 0 }} animate={{ rotateX: 0, opacity: 1 }} transition={{ delay: 0.2, type: 'spring', stiffness: 160, damping: 16 }}>{q.a[0]}</motion.div><p>{e.hit.length ? `${name(s, e.hit[0])} war am schnellsten: ${fmt(up(s, GOOD.emoji[0]))} Chips` : 'Das hat keiner erkannt'}</p></>
+        : <p>{e.hit.length ? `${e.hit.length} von ${s.players.filter((p) => p.online).length} haben es erkannt` : `Rätsel ${r.count} von ${EMOJIS}. Tippt es am Handy ein!`}</p>}
+    </div>
   )
 }
 
@@ -842,7 +868,7 @@ export function Tv() {
       <div className="world"><canvas ref={canvas} /></div>
       <div className="vignette" />
       {!intro && s.players.map((p) => <Plate key={p.id} s={s} p={p} stage={stage} />)}
-      {intro && <div className="hello"><Logo className="big" /><p>Das Wettspiel der Pechvögel</p><button className="go" autoFocus onClick={play}>Spielen</button></div>}
+      {intro && <div className="hello"><Logo className="big" /><p>Das Wettspiel der Pechvögel</p><button className="go" autoFocus onClick={play}>Spielen</button><a className="quellen" href={`${import.meta.env.BASE_URL}bild/quellen.html`} target="_blank" rel="noreferrer">Bildquellen</a></div>}
       {!intro && <div className={'hud ' + place(s, potView)} key={s.phase + s.idx + (r?.turn ?? 0) + (r?.kind === 'liste' ? 0 : r?.count ?? 0) + potView}><Center s={s} /></div>}
       <Blab s={s} />
       <Wipe run={run} />

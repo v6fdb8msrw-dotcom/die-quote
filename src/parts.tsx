@@ -18,6 +18,8 @@ export const fmt = (n: number) => n.toLocaleString('de-DE').replace('-', '−')
 export const signed = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '±') + fmt(Math.abs(n))
 export const q1 = (n: number) => n.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 
+/** Die Bilder liegen einzeln in public/bild und werden erst geladen, wenn sie gebraucht werden */
+export const picUrl = (id: string) => `${import.meta.env.BASE_URL}bild/${id}.webp`
 export const ROUND: Record<Kind, { name: string; how: string }> = {
   normal: { name: 'Die Wette', how: 'Einer antwortet, alle anderen wetten.' },
   all: { name: 'Alle gegen alle', how: 'Gleiche Frage für alle. Erst tippen, dann auf einen Mitspieler wetten.' },
@@ -34,6 +36,7 @@ export const ROUND: Record<Kind, { name: string; how: string }> = {
   near: { name: 'Schätzduell', how: 'Alle schätzen. Wer am nächsten dran ist, holt den Topf.' },
   blitz: { name: '60 Sekunden', how: 'Einer gegen die Uhr. Wettet, wie viele Punkte er schafft. Fehler kosten einen Punkt.' },
   liste: { name: 'Nenne fünf', how: 'Eine Kategorie, 60 Sekunden, drei Fehler. Wettet, wie viele er schafft.' },
+  emoji: { name: 'Emoji-Rätsel', how: 'Alle rätseln gleichzeitig, drei Mal. Wer am schnellsten ist, bekommt am meisten.' },
   wer: { name: 'Wer von uns?', how: 'Alle stimmen geheim ab. Dann wettet ihr, wen es trifft.' },
 }
 /** Namen der Extras, die zwischen den Runden kommen */

@@ -1,5 +1,6 @@
+import { readdirSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
-import { asked, formOf, levelFor, GUESTS, findBomb, acceptMiss, act, advance, ranking, rangeOf, SPECIALS, BAD, BOUNTY, cut, FIGS, fuel, isTurn, LENGTHS, scaled, type Kind, check, solves, debt, flip, join, mergeStats, newState, P, profit, quotesFor, start, tick, viewFor, worth, type State } from './engine'
+import { nextRound, isPic, EMOJIS, emojiPay, asked, formOf, levelFor, GUESTS, findBomb, acceptMiss, act, advance, ranking, rangeOf, SPECIALS, BAD, BOUNTY, cut, FIGS, fuel, isTurn, LENGTHS, scaled, type Kind, check, solves, debt, flip, join, mergeStats, newState, P, profit, quotesFor, start, tick, viewFor, worth, type State } from './engine'
 import { beat, handValue, spinResult } from './casino'
 import { BOMBS } from './begriffe'
 import { botStep } from './bots'
@@ -35,7 +36,7 @@ describe('Fragen', () => {
       expect(q.a[0], q.q).toBeTruthy()
       for (const a of q.opts ? [q.a[0]] : q.a) expect(solves(a, q), q.q + ' → ' + a).toBe(true)
       // Schweres braucht für die Sonderrunden immer eine Auswahl
-      if (!q.opts && !q.alt && q.tol === undefined) expect(q.d, q.q).toBeLessThan(4)
+      if (!q.opts && !q.alt && q.tol === undefined && !isPic(q) && q.c !== 'emoji') expect(q.d, q.q).toBeLessThan(4)
       if (q.c === 'falle') expect(q.opts ?? q.alt, q.q).toBeUndefined()
       expect(CATS[q.c], q.c).toBeTruthy()
       if (q.alt) { expect(new Set(options(quick(q))).size, q.q).toBe(4); for (const o of q.alt) expect(solves(o, q), q.q + ' → ' + o).toBe(false) }
@@ -46,7 +47,7 @@ describe('Fragen', () => {
       }
       if (q.tol !== undefined) expect(Number(q.a[0]) > q.tol && q.tol > 0, q.q).toBe(true)
     }
-    expect(QUESTIONS.map((q) => q.q).filter((x, i, a) => a.indexOf(x) !== i)).toEqual([])
+    expect(QUESTIONS.map((q) => q.q + (q.pic ?? '') + (q.steps ?? '')).filter((x, i, a) => a.indexOf(x) !== i)).toEqual([])
   })
   it('Listen für „Nenne fünf“ sind eindeutig und finden jede Schreibweise', () => {
     for (const l of LISTS) {
@@ -632,7 +633,7 @@ it('Sheriff, Don und Barkeeper kommen nur nach Anlass, mit Abstand, und rechnen 
         if (s.phase === 'lift' || s.phase === 'answer') had = P(s, id).chips
         if (s.phase === 'shot' && s.gun?.by === 'sheriff') { shot++; expect(r.ok[id]).toBe(false) }
         if (s.phase === 'payout' && r.pays.length) {
-          expect(P(s, id).chips).toBe(had + (r.ok[id] ? scaled(BOUNTY, s.lvl) : -r.price))
+          expect(P(s, id).chips).toBe(had + (r.ok[id] ? scaled(BOUNTY, s.lvl) : -r.price) + r.pays.filter((x) => x.pid === id && x.text === 'verbrannt').reduce((a, x) => a + x.delta, 0))
         }
       }
       botStep(s, s.players.map((p) => p.id), t, rng)
@@ -985,4 +986,53 @@ describe('Molotow', () => {
     s.settings.molo = false
     play(s, rng, () => expect(s.molo ?? s.flame ?? s.bottle).toBeUndefined())
   }, 30000)
+})
+
+describe('Bilderfragen', () => {
+  it('kommen selten, nur in passenden Runden, und jedes Bild ist da', () => {
+    const files = new Set(readdirSync('public/bild'))
+    for (const q of QUESTIONS) if (q.pic) expect(files.has(q.pic + '.webp'), q.q).toBe(true)
+    let all = 0, pics = 0
+    for (let g = 0; g < 60; g++) {
+      const [s, rng] = game(6, 900 + g)
+      for (; s.r; nextRound(s, 0, rng)) {
+        if (s.r.q < 0) continue
+        const q = asked(s.r)
+        all++
+        if (!isPic(q)) continue
+        pics++
+        expect(['normal', 'all', 'duel', 'team'], s.r.kind + ' ' + q.q).toContain(s.r.kind)
+      }
+    }
+    console.log('Bilderfragen', pics, 'von', all)
+    expect(pics).toBeGreaterThan(10)
+    expect(pics / all).toBeGreaterThan(0.09)
+    expect(pics / all).toBeLessThan(0.145)
+  })
+})
+describe('Emoji-Rätsel', () => {
+  it('der Schnellste bekommt am meisten, Fehlversuche kosten nichts, drei Rätsel', () => {
+    const [s, rng] = game(4, 7)
+    s.plan = [{ ...s.plan[0], kind: 'emoji', mod: 'none', who: [] }]
+    s.idx = -1
+    nextRound(s, 0, rng)
+    for (let i = 0; i < 6 && s.phase !== 'emoji'; i++) advance(s, 0, rng)
+    const ids = s.players.map((p) => p.id), before = new Map(s.players.map((p) => [p.id, p.chips]))
+    for (let n = 1; n <= EMOJIS; n++) {
+      expect(s.phase).toBe('emoji')
+      expect(asked(s.r!).c).toBe('emoji')
+      expect(act(s, ids[0], { t: 'answer', text: 'Quatsch mit Soße' }, 0, rng)).toBe(true)
+      expect(viewFor(s, ids[0], 0).r!.emo!.miss).toBe('Quatsch mit Soße')
+      // Die Lösung darf vor der Auflösung nicht auf dem Handy stehen
+      expect(JSON.stringify(viewFor(s, ids[1], 0).r)).not.toContain(asked(s.r!).a[0])
+      for (const id of [ids[1], ids[0], ids[2], ids[3]]) act(s, id, { t: 'answer', text: asked(s.r!).a[0] }, 0, rng)
+      expect(s.phase).toBe('geloest')
+      advance(s, 0, rng)
+    }
+    expect(s.phase).toBe('payout')
+    const won = (id: string) => s.players.find((p) => p.id === id)!.chips - before.get(id)!
+    expect(won(ids[1])).toBeGreaterThan(won(ids[0]))
+    expect(won(ids[3])).toBeGreaterThan(0)
+    expect(emojiPay(9)).toBe(emojiPay(3))
+  })
 })

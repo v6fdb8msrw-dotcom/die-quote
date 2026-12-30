@@ -1,0 +1,16 @@
+verkehr|2|Keine Schilder: Welches Auto darf zuerst fahren?|Blau;Das blaue Auto;blaues Auto;der Blaue|79347c74
+verkehr|2|Keine Schilder: Welches Auto hat Vorfahrt?|Rot;Das rote Auto;rotes Auto;der Rote|9e6e669d
+verkehr|3|Keine Schilder: Wer darf zuerst fahren?|Blau;Das blaue Auto;blaues Auto;der Blaue|f407d295
+verkehr|4|Drei Autos, keine Schilder: Wer fährt als Erster?|Gelb;Das gelbe Auto;gelbes Auto;der Gelbe|1657df5d
+verkehr|4|Drei Autos, keine Schilder: Wer fährt als Letzter?|Blau;Das blaue Auto;blaues Auto;der Blaue|e2bde6eb
+verkehr|3|Welches Auto muss warten?|Blau;Das blaue Auto;blaues Auto;der Blaue|3e38a628
+verkehr|3|Welches Auto hat Vorfahrt?|Rot;Das rote Auto;rotes Auto;der Rote|bbe6bd1a
+verkehr|4|Drei Autos: Wer fährt als Letzter?|Gelb;Das gelbe Auto;gelbes Auto;der Gelbe|22262798
+verkehr|5|Drei Autos: Wer fährt als Zweiter?|Rot;Das rote Auto;rotes Auto;der Rote|05b9e49c
+verkehr|3|Das rote Auto biegt rechts ab. Wer darf zuerst fahren?|Der Radfahrer;Radfahrer;Fahrrad;das Fahrrad;Gelb;Radler|46517120
+verkehr|2|Der Krankenwagen fährt mit Blaulicht und Martinshorn. Wer hat Vorrang?|Der Krankenwagen;Krankenwagen;Weiß;Rettungswagen|f14daa3b
+verkehr|4|Rot will links abbiegen, Blau rechts. Wer darf zuerst?|Blau;Das blaue Auto;blaues Auto;der Blaue|579dc7dd
+verkehr|4|Blau kommt aus einem Feldweg. Wer hat Vorfahrt?|Rot;Das rote Auto;rotes Auto;der Rote|ab41c06b
+verkehr|5|Blau kommt über einen abgesenkten Bordstein. Wer hat Vorfahrt?|Rot;Das rote Auto;rotes Auto;der Rote|6ce6eb3d
+verkehr|5|Vier Autos, keine Schilder, alle wollen geradeaus. Wer hat Vorfahrt?|Keiner;Niemand;keiner, sie müssen sich einigen;gar keiner|bffa9a6f
+verkehr|3|Hier stoßen zwei Straßen aufeinander, keine Schilder. Wer hat Vorfahrt?|Blau;Das blaue Auto;blaues Auto;der Blaue|7218d77c

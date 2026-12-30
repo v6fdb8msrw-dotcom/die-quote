@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { FIGS, betText, BOUNTY, cut, BAD, DUEL, finaleMin, GOOD, scaled, SHERIFF, VISITS, LIST_PAY, missOpen, isAllIn, isSingle, isSolo, nearPot, STEPS, type Msg, type View } from './engine'
 import { cardText, colorOf, FIELDS, handValue, isBlackjack } from './casino'
 import { connect, LOCAL, type Link } from './net'
-import { Avatar, Chip, COLORS, Count, fmt, LETTERS, Logo, LOOKS, BIRDS, MODS, q1, ROUND, signed, titleOf } from './parts'
+import { Avatar, Chip, COLORS, Count, fmt, LETTERS, Logo, LOOKS, BIRDS, MODS, q1, picUrl, ROUND, signed, titleOf } from './parts'
 import { fill, RULES } from './regeln'
 
 type V = View & { r: NonNullable<View['r']> }
@@ -285,6 +285,8 @@ export function Panel({ v, me, ask }: { v: View; me: View['players'][0]; ask: As
       return r.myBid === null ? <BidForm v={w} me={me} ask={ask} /> : <Wait t={r.myBid ? `${fmt(r.myBid)} Chips geboten` : 'Du bietest nicht mit'} p="Verrat nichts!" />
     case 'sold': return <Wait t={dran ? 'Die Frage gehört dir' : `${nameOf(v, r.who[0])} bekommt die Frage`} p={dran ? `Richtig bringt ${fmt(r.prize)} Chips, falsch kostet dein Gebot von ${fmt(r.price)}.` : 'Gleich wettest du darauf.'} />
     case 'poll': return r.polled ? <Wait t="Stimme ist drin" p={`Du hast für ${r.polled === v.you ? 'dich selbst' : nameOf(v, r.polled)} gestimmt.`} /> : <><h2>{r.q}</h2><div className="list grid">{v.players.map((p) => <button key={p.id} onClick={() => ask({ t: 'poll', pid: p.id })}><Avatar p={p} /><span><b>{p.id === v.you ? 'Ich' : p.name}</b></span></button>)}</div><p className="hint">Geheim: Am Fernseher stehen nur die Stimmen, nicht wer wen gewählt hat.</p></>
+    case 'emoji': return r.emo!.rank >= 0 ? <Wait t={r.emo!.rank ? `Erkannt! Du warst Nummer ${r.emo!.rank + 1}` : 'Erkannt! Du warst am schnellsten'} p={`Das bringt dir ${fmt(r.emo!.gain)} Chips. Verrat nichts!`} /> : <RiddleForm v={w} ask={ask} />
+    case 'geloest': return <Wait t={r.emo!.a!} p={r.emo!.rank >= 0 ? `${fmt(r.emo!.gain)} Chips für dich` : 'Das nächste erkennst du!'} />
     case 'blitz': return dran ? <AnswerForm v={w} ask={ask} /> : <Wait t={`${nameOf(v, r.who[0])} hat ${r.points === 1 ? '1 Punkt' : `${r.points} Punkte`}`} p={r.myBet && !r.myBet.pass ? `Du hast auf „${betText(r.myBet.on)}“ gesetzt.` : 'Nicht vorsagen!'} />
     case 'liste': return dran ? <FiveForm v={w} ask={ask} /> : <><h2>{nameOf(v, r.who[0])} hat {r.found.length} von 5</h2><p className="pq">{r.q}</p><Object5 v={w} ask={ask} /><p className="hint">{r.myBet && !r.myBet.pass ? `Du hast auf „${betText(r.myBet.on)}“ gesetzt.` : 'Nicht vorsagen!'}</p></>
     case 'lift': return <Wait t="Nichts geht mehr" p="Der Topf ist zu." />
@@ -766,6 +768,21 @@ function FiveForm({ v, ask }: { v: V; ask: Ask }) {
   )
 }
 
+function RiddleForm({ v, ask }: { v: V; ask: Ask }) {
+  const [t, setT] = useState('')
+  const e = v.r.emo!, i = e.q.indexOf('?') + 1
+  return (
+    <form onSubmit={(x) => { x.preventDefault(); if (t.trim()) { ask({ t: 'answer', text: t }); setT('') } }}>
+      <p className="pq strong">{e.q.slice(0, i)}</p>
+      <input className="field" autoFocus value={t} maxLength={60} onChange={(x) => setT(x.target.value)} placeholder="Deine Lösung" autoComplete="off" autoCorrect="off" enterKeyHint="send" aria-label="Deine Lösung" />
+      <button className="go" disabled={!t.trim()}>Raten</button>
+      <p className={'hint' + (e.miss ? ' minus' : '')}>{e.miss ? `„${e.miss}“ ist es nicht. Rate weiter!` : 'Die Emojis stehen auf dem Fernseher. Falsch raten kostet nichts.'}</p>
+    </form>
+  )
+}
+/** Das Bild gibt es auch am Handy, falls jemand schlecht zum Fernseher sieht */
+const Peek = ({ v }: { v: V }) => v.r.pic ? <img className="peek" src={picUrl(v.r.pic)} alt="" /> : v.r.steps ? <p className="pq">{v.r.steps.join(' → ')}</p> : null
+
 function AnswerForm({ v, ask }: { v: V; ask: Ask }) {
   const [t, setT] = useState('')
   const { opts, tol, q, kind, count } = v.r
@@ -781,7 +798,7 @@ function AnswerForm({ v, ask }: { v: V; ask: Ask }) {
     )
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (t.trim()) ask({ t: 'answer', text: t }) }}>
-      <p className="pq strong">{q}</p>
+      <Peek v={v} /><p className="pq strong">{q}</p>
       <input className="field" autoFocus value={t} maxLength={60} onChange={(e) => setT(e.target.value)} placeholder={tol === null && !near ? 'Deine Antwort' : 'Deine Schätzung'} inputMode={tol === null && !near ? 'text' : 'decimal'} autoComplete="off" autoCorrect="off" enterKeyHint="send" aria-label="Deine Antwort" />
       <button className="go" disabled={!t.trim()}>Antworten</button>
       <p className="hint">{near ? `Wer am nächsten dran ist, holt ${fmt(scaled(nearPot(v.players.length), v.lvl))} Chips. Genau getroffen zählt doppelt.` : tol === null ? 'Kleine Tippfehler sind egal.' : `Bis ${fmt(tol)} daneben zählt noch.`}</p>

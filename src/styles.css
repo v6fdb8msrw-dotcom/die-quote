@@ -284,3 +284,13 @@ form.join.ph { justify-content: flex-end; gap: 0; } .join .logo { font-size: min
 
 /* Fünf Stufen: Wort hinter den Punkten */
 .cat small { font-size: .8em; opacity: .8; } .hud .cat.theme small { font-size: calc(var(--u) * 2.4); letter-spacing: 0; font-weight: 600; }
+
+/* Bilderfragen und Stationen */
+.foto { max-width: min(100%, calc(var(--u) * 62)); max-height: min(40vh, calc(var(--u) * 40)); border-radius: calc(var(--u) * 1.2); border: calc(var(--u) * .5) solid #fff6e2; box-shadow: 0 calc(var(--u)) calc(var(--u) * 3) #0009; background: #fff6e2; object-fit: contain; }
+.hud.felt .center:has(.steps) { gap: calc(var(--u) * .7); } .hud.felt .center:has(.steps) h2 { font-size: calc(var(--u) * 2.8); } .hud.felt ol.steps { gap: calc(var(--u) * .5) calc(var(--u) * 2.2); }
+.hud.felt .foto { max-height: calc(var(--felt) * .3); max-width: calc(var(--felt) * .5); } .hud.felt .center:has(.foto) { gap: calc(var(--u) * .9); } .hud.felt .center:has(.foto) h2 { font-size: calc(var(--u) * 3); } .hud.felt .steps li { font-size: calc(var(--u) * 1.7) !important; padding: calc(var(--u) * .5) calc(var(--u) * 1); }
+.center ol.steps { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * .9) calc(var(--u) * 2.4); } .center ol.steps li { position: relative; font-size: calc(var(--u) * 2.3); font-weight: 700; } .center ol.steps li + li::before { content: '→'; position: absolute; left: calc(var(--u) * -2.1); color: var(--brass); }
+/* Emoji-Rätsel */
+.emos { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(var(--u) * 1.4); font-size: calc(var(--u) * 7.6); line-height: 1.15; min-height: 1.15em; } .emos span { display: inline-block; filter: drop-shadow(0 6px 10px #0007); }
+.peek { display: block; max-width: 100%; max-height: 24vh; margin: 0 auto 10px; border-radius: 12px; object-fit: contain; }
+.hello .quellen { position: absolute; right: 16px; bottom: 12px; font-size: 13px; color: #eadfc8; opacity: .6; }

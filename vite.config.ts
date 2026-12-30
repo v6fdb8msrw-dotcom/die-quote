@@ -33,7 +33,10 @@ export default defineConfig({
         { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
       ],
     },
-    workbox: { globPatterns: ['**/*.{js,css,html,svg,png,webp,jpg,ico,woff2}'], navigateFallback: `${base}index.html`, cleanupOutdatedCaches: true, maximumFileSizeToCacheInBytes: 5e6 },
+    workbox: { globPatterns: ['**/*.{js,css,html,svg,png,webp,jpg,ico,woff2}'], globIgnores: ['bild/**'], navigateFallback: `${base}index.html`, navigateFallbackDenylist: [/\/bild\//],
+      // Hunderte Bilder lädt niemand auf Vorrat: Jedes kommt erst, wenn seine Frage dran ist
+      runtimeCaching: [{ urlPattern: /\/bild\/.+\.webp$/, handler: 'CacheFirst', options: { cacheName: 'bilder', expiration: { maxEntries: 200 } } }],
+      cleanupOutdatedCaches: true, maximumFileSizeToCacheInBytes: 5e6 },
   })],
   define: { __LAN__: JSON.stringify(lan) },
   server: { host: true, port: 5185, strictPort: true },

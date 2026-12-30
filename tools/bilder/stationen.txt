@@ -1,0 +1,53 @@
+fussball|2|Welcher Spieler war bei diesen Vereinen?|Zlatan Ibrahimović;Zlatan Ibrahimovic;Ibrahimovic;Zlatan;Ibra|Malmö FF;Ajax Amsterdam;Juventus Turin;Inter Mailand;FC Barcelona;AC Mailand;Paris Saint-Germain;Manchester United;LA Galaxy
+fussball|2|Welcher Spieler war bei diesen Vereinen?|Lukas Podolski;Podolski;Poldi|Bayern München;1. FC Köln;FC Arsenal;Inter Mailand;Galatasaray;Vissel Kobe;Antalyaspor;Górnik Zabrze
+fussball|2|Welcher Spieler war bei diesen Vereinen?|Mesut Özil;Özil|Schalke 04;Werder Bremen;Real Madrid;FC Arsenal;Fenerbahçe;Başakşehir
+fussball|2|Welcher Spieler war bei diesen Vereinen?|Toni Kroos;Kroos|Bayern München;Bayer Leverkusen;Bayern München;Real Madrid
+fussball|3|Welcher Spieler war bei diesen Vereinen?|Michael Ballack;Ballack|Chemnitzer FC;1. FC Kaiserslautern;Bayer Leverkusen;Bayern München;FC Chelsea;Bayer Leverkusen
+fussball|3|Welcher Spieler war bei diesen Vereinen?|Miroslav Klose;Klose|FC Homburg;1. FC Kaiserslautern;Werder Bremen;Bayern München;Lazio Rom
+fussball|3|Welcher Spieler war bei diesen Vereinen?|Mario Gomez;Gomez;Gómez|VfB Stuttgart;Bayern München;AC Florenz;Beşiktaş;VfL Wolfsburg;VfB Stuttgart
+fussball|2|Welcher Spieler war bei diesen Vereinen?|Bastian Schweinsteiger;Schweinsteiger;Schweini|Bayern München;Manchester United;Chicago Fire
+fussball|2|Welcher Spieler war bei diesen Vereinen?|Mats Hummels;Hummels|Bayern München;Borussia Dortmund;Bayern München;Borussia Dortmund;AS Rom
+fussball|2|Welcher Spieler war bei diesen Vereinen?|Robert Lewandowski;Lewandowski;Lewa|Znicz Pruszków;Lech Posen;Borussia Dortmund;Bayern München;FC Barcelona
+fussball|2|Welcher Spieler war bei diesen Vereinen?|Erling Haaland;Haaland|Bryne FK;Molde FK;RB Salzburg;Borussia Dortmund;Manchester City
+fussball|4|Welcher Spieler war bei diesen Vereinen?|Jürgen Klinsmann;Klinsmann;Klinsi|Stuttgarter Kickers;VfB Stuttgart;Inter Mailand;AS Monaco;Tottenham Hotspur;Bayern München;Sampdoria Genua
+fussball|3|Welcher Spieler war bei diesen Vereinen?|Lothar Matthäus;Matthäus;Loddar|Borussia Mönchengladbach;Bayern München;Inter Mailand;Bayern München;MetroStars New York
+fussball|4|Welcher Spieler war bei diesen Vereinen?|Samuel Eto’o;Samuel Etoo;Etoo;Eto’o|RCD Mallorca;FC Barcelona;Inter Mailand;Anschi Machatschkala;FC Chelsea;FC Everton;Sampdoria Genua
+fussball|2|Welcher Spieler war bei diesen Vereinen?|Cristiano Ronaldo;Ronaldo;CR7|Sporting Lissabon;Manchester United;Real Madrid;Juventus Turin;Manchester United;Al-Nassr
+fussball|2|Welcher Spieler war bei diesen Vereinen?|Neymar;Neymar Jr|FC Santos;FC Barcelona;Paris Saint-Germain;Al-Hilal;FC Santos
+fussball|3|Welcher Spieler war bei diesen Vereinen?|Luis Suárez;Luis Suarez;Suarez|Nacional Montevideo;FC Groningen;Ajax Amsterdam;FC Liverpool;FC Barcelona;Atlético Madrid;Nacional Montevideo;Grêmio;Inter Miami
+fussball|3|Welcher Spieler war bei diesen Vereinen?|Thierry Henry;Henry|AS Monaco;Juventus Turin;FC Arsenal;FC Barcelona;New York Red Bulls
+fussball|4|Welcher Spieler war bei diesen Vereinen?|Ronaldo;Ronaldo Nazário;Ronaldo Nazario;der dicke Ronaldo;R9|Cruzeiro;PSV Eindhoven;FC Barcelona;Inter Mailand;Real Madrid;AC Mailand;Corinthians
+fussball|3|Welcher Spieler war bei diesen Vereinen?|Ronaldinho|Grêmio;Paris Saint-Germain;FC Barcelona;AC Mailand;Flamengo;Atlético Mineiro
+fussball|3|Welcher Spieler war bei diesen Vereinen?|David Beckham;Beckham|Manchester United;Real Madrid;LA Galaxy;AC Mailand;Paris Saint-Germain
+fussball|3|Welcher Spieler war bei diesen Vereinen?|Wayne Rooney;Rooney|FC Everton;Manchester United;FC Everton;D.C. United;Derby County
+fussball|3|Welcher Spieler war bei diesen Vereinen?|Arjen Robben;Robben|FC Groningen;PSV Eindhoven;FC Chelsea;Real Madrid;Bayern München;FC Groningen
+fussball|4|Welcher Spieler war bei diesen Vereinen?|Franck Ribéry;Franck Ribery;Ribery|US Boulogne;Stade Brest;FC Metz;Galatasaray;Olympique Marseille;Bayern München;AC Florenz;US Salernitana
+fussball|4|Welcher Spieler war bei diesen Vereinen?|Kevin-Prince Boateng;Kevin Prince Boateng;Boateng;KPB|Hertha BSC;Tottenham Hotspur;Borussia Dortmund;FC Portsmouth;AC Mailand;Schalke 04;UD Las Palmas;Eintracht Frankfurt;FC Barcelona
+fussball|3|Welcher Spieler war bei diesen Vereinen?|Max Kruse;Kruse|FC St. Pauli;SC Freiburg;Borussia Mönchengladbach;VfL Wolfsburg;Werder Bremen;Fenerbahçe;Union Berlin;VfL Wolfsburg;SC Paderborn
+fussball|3|Welcher Spieler war bei diesen Vereinen?|Pierre-Emerick Aubameyang;Aubameyang;Auba|AS Saint-Étienne;Borussia Dortmund;FC Arsenal;FC Barcelona;FC Chelsea;Olympique Marseille
+fussball|3|Welcher Spieler war bei diesen Vereinen?|Mohamed Salah;Mo Salah;Salah|FC Basel;FC Chelsea;AC Florenz;AS Rom;FC Liverpool
+fussball|3|Welcher Spieler war bei diesen Vereinen?|Kevin De Bruyne;De Bruyne;KDB|KRC Genk;FC Chelsea;Werder Bremen;VfL Wolfsburg;Manchester City;SSC Neapel
+fussball|3|Welcher Spieler war bei diesen Vereinen?|Harry Kane;Kane|Leyton Orient;FC Millwall;Norwich City;Leicester City;Tottenham Hotspur;Bayern München
+fussball|2|Welcher Spieler war bei diesen Vereinen?|Mario Götze;Götze|Borussia Dortmund;Bayern München;Borussia Dortmund;PSV Eindhoven;Eintracht Frankfurt
+fussball|3|Welcher Spieler war bei diesen Vereinen?|André Schürrle;Andre Schürrle;Schürrle|1. FSV Mainz 05;Bayer Leverkusen;FC Chelsea;VfL Wolfsburg;Borussia Dortmund;FC Fulham;Spartak Moskau
+fussball|5|Welcher Spieler war bei diesen Vereinen?|Sandro Wagner;Wagner|MSV Duisburg;Werder Bremen;1. FC Kaiserslautern;Hertha BSC;Darmstadt 98;TSG Hoffenheim;Bayern München;Tianjin Teda
+fussball|3|Welcher Spieler war bei diesen Vereinen?|Timo Werner;Werner|VfB Stuttgart;RB Leipzig;FC Chelsea;RB Leipzig;Tottenham Hotspur
+fussball|3|Welcher Spieler war bei diesen Vereinen?|Leroy Sané;Leroy Sane;Sane|Schalke 04;Manchester City;Bayern München;Galatasaray
+fussball|4|Welcher Spieler war bei diesen Vereinen?|Claudio Pizarro;Pizarro|Alianza Lima;Werder Bremen;Bayern München;FC Chelsea;Werder Bremen;Bayern München;Werder Bremen;1. FC Köln
+fussball|5|Welcher Spieler war bei diesen Vereinen?|Jan Koller;Koller|Sparta Prag;KSC Lokeren;RSC Anderlecht;Borussia Dortmund;AS Monaco;1. FC Nürnberg
+fussball|4|Welcher Torwart war bei diesen Vereinen?|Jens Lehmann;Lehmann|Schalke 04;AC Mailand;Borussia Dortmund;FC Arsenal;VfB Stuttgart
+fussball|3|Welcher Spieler war bei diesen Vereinen?|Sadio Mané;Sadio Mane;Mane|FC Metz;RB Salzburg;FC Southampton;FC Liverpool;Bayern München;Al-Nassr
+fussball|3|Welcher Trainer hat diese Mannschaften trainiert?|José Mourinho;Jose Mourinho;Mourinho|Benfica Lissabon;FC Porto;FC Chelsea;Inter Mailand;Real Madrid;FC Chelsea;Manchester United;Tottenham Hotspur;AS Rom
+fussball|4|Welcher Trainer hat diese Mannschaften trainiert?|Carlo Ancelotti;Ancelotti|AC Parma;Juventus Turin;AC Mailand;FC Chelsea;Paris Saint-Germain;Real Madrid;Bayern München;SSC Neapel;FC Everton
+fussball|3|Welcher Trainer hat diese Mannschaften trainiert?|Thomas Tuchel;Tuchel|1. FSV Mainz 05;Borussia Dortmund;Paris Saint-Germain;FC Chelsea;Bayern München;England
+fussball|2|Welcher Trainer hat diese Mannschaften trainiert?|Julian Nagelsmann;Nagelsmann|TSG Hoffenheim;RB Leipzig;Bayern München;Deutschland
+motor|2|Welcher Formel-1-Fahrer ist für diese Teams gefahren?|Sebastian Vettel;Vettel|BMW Sauber;Toro Rosso;Red Bull;Ferrari;Aston Martin
+motor|3|Welcher Formel-1-Fahrer ist für diese Teams gefahren?|Michael Schumacher;Schumacher;Schumi|Jordan;Benetton;Ferrari;Mercedes
+motor|3|Welcher Formel-1-Fahrer ist für diese Teams gefahren?|Fernando Alonso;Alonso|Minardi;Renault;McLaren;Renault;Ferrari;McLaren;Alpine;Aston Martin
+motor|4|Welcher Formel-1-Fahrer ist für diese Teams gefahren?|Kimi Räikkönen;Kimi Raikkonen;Räikkönen;Raikkonen;Kimi|Sauber;McLaren;Ferrari;Lotus;Ferrari;Alfa Romeo
+motor|4|Welcher Formel-1-Fahrer ist für diese Teams gefahren?|Nico Hülkenberg;Hülkenberg;Hülk|Williams;Force India;Sauber;Force India;Renault;Haas;Sauber
+motor|4|Welcher Formel-1-Fahrer ist für diese Teams gefahren?|Daniel Ricciardo;Ricciardo|HRT;Toro Rosso;Red Bull;Renault;McLaren;AlphaTauri
+sport|2|Welcher Basketballer hat für diese Teams gespielt?|LeBron James;Lebron;James|Cleveland Cavaliers;Miami Heat;Cleveland Cavaliers;Los Angeles Lakers
+sport|4|Welcher Basketballer hat für diese Teams gespielt?|Shaquille O’Neal;Shaquille ONeal;Shaq;O’Neal|Orlando Magic;Los Angeles Lakers;Miami Heat;Phoenix Suns;Cleveland Cavaliers;Boston Celtics
+sport|3|Welcher Basketballer hat für diese Teams gespielt?|Dennis Schröder;Schröder|Atlanta Hawks;Oklahoma City Thunder;Los Angeles Lakers;Boston Celtics;Houston Rockets;Los Angeles Lakers;Toronto Raptors;Brooklyn Nets
+sport|4|Welcher Basketballer hat für diese Teams gespielt?|Kevin Durant;Durant;KD|Seattle SuperSonics;Oklahoma City Thunder;Golden State Warriors;Brooklyn Nets;Phoenix Suns

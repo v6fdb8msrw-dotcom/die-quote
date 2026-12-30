@@ -1,0 +1,172 @@
+flaggen|4|Welches Land hat diese Flagge?|Indonesien;Monaco|553c3ee8
+flaggen|4|Welches Land hat diese Flagge?|Algerien|96a2c90c
+flaggen|4|Welches Land hat diese Flagge?|Kolumbien|be012bdc
+flaggen|4|Welches Land hat diese Flagge?|Bangladesch|6e0f389c
+flaggen|3|Welches Land hat diese Flagge?|Pakistan|e448420c
+flaggen|4|Welches Land hat diese Flagge?|Serbien|d6bcb37c
+flaggen|4|Welches Land hat diese Flagge?|Panama|4d9c65a9
+flaggen|4|Welches Land hat diese Flagge?|Belarus;Weißrussland;Belarus|4f1b03ba
+flaggen|4|Welches Land hat diese Flagge?|Philippinen|af9c204b
+flaggen|3|Welches Land hat diese Flagge?|Südafrika|e4cef7a4
+flaggen|4|Welches Land hat diese Flagge?|Madagaskar|61b2f06a
+flaggen|3|Welches Land hat diese Flagge?|Iran|397fc043
+flaggen|3|Welches Land hat diese Flagge?|Neuseeland|500ce7b2
+flaggen|4|Welches Land hat diese Flagge?|Lettland|b8364b86
+flaggen|3|Welches Land hat diese Flagge?|Vatikanstadt|84909de9
+flaggen|4|Welches Land hat diese Flagge?|Peru|d26e7ad9
+flaggen|3|Welches Land hat diese Flagge?|Tunesien|030d2597
+flaggen|4|Welches Land hat diese Flagge?|Ghana|b989b663
+flaggen|2|Welches Land hat diese Flagge?|Jamaika|a09feb7a
+flaggen|4|Welches Land hat diese Flagge?|Äthiopien|84e1df7a
+flaggen|4|Welches Land hat diese Flagge?|Malta|99d960b3
+flaggen|4|Welches Land hat diese Flagge?|Venezuela|91a3b5b5
+flaggen|2|Welches Land hat diese Flagge?|Island|e3593cec
+flaggen|4|Welches Land hat diese Flagge?|Nordmazedonien;Mazedonien|149b7e42
+flaggen|3|Welches Land hat diese Flagge?|Albanien|9348b6fc
+flaggen|3|Welches Land hat diese Flagge?|Kenia|e1cb964b
+flaggen|2|Welches Land hat diese Flagge?|Tschechien;Tschechische Republik|3337e191
+flaggen|2|Welches Land hat diese Flagge?|Südkorea|407e2bd0
+flaggen|4|Welches Land hat diese Flagge?|Slowenien|00adc0b0
+flaggen|4|Welches Land hat diese Flagge?|Uruguay|007d9b89
+flaggen|4|Welches Land hat diese Flagge?|Luxemburg|33a91816
+flaggen|3|Welches Land hat diese Flagge?|Saudi-Arabien|4796b70f
+flaggen|2|Welches Land hat diese Flagge?|Österreich|6a979c32
+flaggen|2|Welches Land hat diese Flagge?|Argentinien|850ee004
+flaggen|4|Welches Land hat diese Flagge?|Kasachstan|3fa901d8
+flaggen|3|Welches Land hat diese Flagge?|Ungarn|18353d5c
+flaggen|4|Welches Land hat diese Flagge?|Namibia|4c8f64d7
+flaggen|3|Welches Land hat diese Flagge?|Chile|89e948b8
+flaggen|4|Welches Land hat diese Flagge?|Somalia|94823bf8
+flaggen|4|Welches Land hat diese Flagge?|Sri Lanka|0dbe4010
+flaggen|3|Welches Land hat diese Flagge?|Kroatien|63d3ec38
+flaggen|4|Welches Land hat diese Flagge?|Moldau;Moldawien;Republik Moldau;Moldau|74af8d20
+flaggen|4|Welches Land hat diese Flagge?|Bulgarien|db9699c3
+flaggen|3|Welches Land hat diese Flagge?|Georgien|f216e696
+flaggen|3|Welches Land hat diese Flagge?|Marokko|72015366
+flaggen|4|Welches Land hat diese Flagge?|Malaysia|af58c74e
+flaggen|4|Welches Land hat diese Flagge?|Ägypten|7b3fa0b7
+flaggen|3|Welches Land hat diese Flagge?|Nordkorea|0baa49e0
+flaggen|4|Welches Land hat diese Flagge?|Mongolei|11a0d137
+flaggen|2|Welches Land hat diese Flagge?|Finnland|7d8e1f6e
+flaggen|4|Welches Land hat diese Flagge?|Katar;Qatar|f930af53
+flaggen|3|Welches Land hat diese Flagge?|Vietnam|5f8d03d6
+flaggen|2|Welches Land hat diese Flagge?|Israel|0ce5e924
+flaggen|4|Welches Land hat diese Flagge?|Bosnien und Herzegowina;Bosnien|54a1338b
+flaggen|4|Welches Land hat diese Flagge?|Slowakei;Slowakische Republik|53a1d89a
+flaggen|4|Welches Land hat diese Flagge?|Kamerun|39f86ece
+flaggen|4|Welches Land hat diese Flagge?|Singapur|54929e41
+flaggen|4|Welches Land hat diese Flagge?|Estland|8fa2e7ec
+flaggen|3|Welches Land hat diese Flagge?|Irland|57acc32e
+flaggen|4|Welches Land hat diese Flagge?|Litauen|9cf20671
+flaggen|3|Welches Land hat diese Flagge?|Rumänien;Tschad|7cb287eb
+flaggen|4|Welches Land hat diese Flagge?|Kambodscha|ee3c08b0
+flaggen|5|Welches Land hat diese Flagge?|Oman|25c8f4a2
+flaggen|5|Welches Land hat diese Flagge?|Südsudan;Südsudan|0c7a5dd1
+flaggen|5|Welches Land hat diese Flagge?|Bolivien|81bb5f20
+flaggen|5|Welches Land hat diese Flagge?|Suriname;Surinam;Suriname|606ca174
+flaggen|5|Welches Land hat diese Flagge?|Tadschikistan|7f4318a7
+flaggen|5|Welches Land hat diese Flagge?|Dominikanische Republik|a268cdf8
+flaggen|5|Welches Land hat diese Flagge?|Ecuador|49e97f8b
+flaggen|5|Welches Land hat diese Flagge?|Barbados|6ca186f0
+flaggen|5|Welches Land hat diese Flagge?|Elfenbeinküste;Elfenbeinküste|7c146a4d
+flaggen|5|Welches Land hat diese Flagge?|Mosambik;Mosambik|44f35145
+erde|4|Welches Land ist hier rot markiert?|Syrien|e9209583
+erde|3|Welches Land ist hier rot markiert?|Jemen|bc59be9b
+erde|4|Welches Land ist hier rot markiert?|Elfenbeinküste;Elfenbeinküste|2e40a5a3
+erde|2|Welches Land ist hier rot markiert?|Peru|9232e5c4
+erde|2|Welches Land ist hier rot markiert?|Madagaskar|9d231c89
+erde|4|Welches Land ist hier rot markiert?|Kamerun|cf3315a4
+erde|4|Welches Land ist hier rot markiert?|Myanmar;Burma;Birma|67dfe051
+erde|3|Welches Land ist hier rot markiert?|Somalia|1eb42118
+erde|3|Welches Land ist hier rot markiert?|Sri Lanka|91c7b6d8
+erde|4|Welches Land ist hier rot markiert?|Bangladesch|59fff29d
+erde|3|Welches Land ist hier rot markiert?|Slowakei;Slowakische Republik|cd8ece51
+erde|4|Welches Land ist hier rot markiert?|Moldau;Moldawien;Republik Moldau;Moldau|9631d788
+erde|3|Welches Land ist hier rot markiert?|Nepal|d310c20e
+erde|4|Welches Land ist hier rot markiert?|Aserbaidschan|c6783be9
+erde|4|Welches Land ist hier rot markiert?|DR Kongo;Kongo;DR Kongo;Demokratische Republik Kongo|b58f3c24
+erde|2|Welches Land ist hier rot markiert?|Nordkorea|ca7904d4
+erde|3|Welches Land ist hier rot markiert?|Bosnien und Herzegowina;Bosnien|4f77f937
+erde|4|Welches Land ist hier rot markiert?|Usbekistan|022eee1c
+erde|3|Welches Land ist hier rot markiert?|Vietnam|fc076377
+erde|2|Welches Land ist hier rot markiert?|Ungarn|126a4825
+erde|3|Welches Land ist hier rot markiert?|Serbien|b1d9aa48
+erde|3|Welches Land ist hier rot markiert?|Namibia|6a723858
+erde|3|Welches Land ist hier rot markiert?|Kenia|f577948d
+erde|4|Welches Land ist hier rot markiert?|Simbabwe;Simbabwe|d25a0d8b
+erde|3|Welches Land ist hier rot markiert?|Albanien|d698a41b
+erde|4|Welches Land ist hier rot markiert?|Georgien|81ac7504
+erde|4|Welches Land ist hier rot markiert?|Uganda|5c97119d
+erde|4|Welches Land ist hier rot markiert?|Jordanien|81f4ae61
+erde|3|Welches Land ist hier rot markiert?|Bulgarien|431df1cb
+erde|2|Welches Land ist hier rot markiert?|Marokko|fd8cf179
+erde|4|Welches Land ist hier rot markiert?|Paraguay|a13fe7a8
+erde|3|Welches Land ist hier rot markiert?|Algerien|afc71a9d
+erde|4|Welches Land ist hier rot markiert?|Oman|cfe1bc93
+erde|4|Welches Land ist hier rot markiert?|Litauen|4b718367
+erde|4|Welches Land ist hier rot markiert?|Laos|4bc79296
+erde|3|Welches Land ist hier rot markiert?|Nigeria|778739ea
+erde|4|Welches Land ist hier rot markiert?|Papua-Neuguinea|65451fab
+erde|4|Welches Land ist hier rot markiert?|Südsudan;Südsudan|a5fdf0a3
+erde|4|Welches Land ist hier rot markiert?|Tschad|9f044129
+erde|4|Welches Land ist hier rot markiert?|Tansania|9bfc2718
+erde|5|Welches Land ist hier rot markiert?|Eritrea|bcaab89e
+erde|5|Welches Land ist hier rot markiert?|Kosovo|b854dde8
+erde|5|Welches Land ist hier rot markiert?|Guyana|10ebe728
+erde|5|Welches Land ist hier rot markiert?|Mauretanien|e2e70fba
+erde|5|Welches Land ist hier rot markiert?|Ruanda|fd3c32a3
+erde|5|Welches Land ist hier rot markiert?|Nicaragua|04a5c300
+erde|5|Welches Land ist hier rot markiert?|Turkmenistan|bbcd4595
+erde|5|Welches Land ist hier rot markiert?|Sambia|2dc45fca
+erde|5|Welches Land ist hier rot markiert?|Kirgisistan|32ac1f99
+erde|5|Welches Land ist hier rot markiert?|Tadschikistan|6a12443a
+haupt|2|Wie heißt die Hauptstadt des rot markierten Landes?|Buenos Aires|e7dd1c42
+haupt|4|Wie heißt die Hauptstadt des rot markierten Landes?|Quito|0e7f425a
+haupt|3|Wie heißt die Hauptstadt des rot markierten Landes?|Doha|5ddb0949
+haupt|3|Wie heißt die Hauptstadt des rot markierten Landes?|Algier|afc71a9d
+haupt|4|Wie heißt die Hauptstadt des rot markierten Landes?|Abuja|778739ea
+haupt|3|Wie heißt die Hauptstadt des rot markierten Landes?|Canberra|7f1a7448
+haupt|4|Wie heißt die Hauptstadt des rot markierten Landes?|Tiflis;Tbilissi|81ac7504
+haupt|3|Wie heißt die Hauptstadt des rot markierten Landes?|Hanoi|fc076377
+haupt|4|Wie heißt die Hauptstadt des rot markierten Landes?|Baku|c6783be9
+haupt|4|Wie heißt die Hauptstadt des rot markierten Landes?|Chișinău;Chisinau;Kischinau|9631d788
+haupt|4|Wie heißt die Hauptstadt des rot markierten Landes?|Islamabad|8ccd3ded
+haupt|4|Wie heißt die Hauptstadt des rot markierten Landes?|Guatemala-Stadt;Guatemala City;Guatemala|9d2d7fb5
+haupt|4|Wie heißt die Hauptstadt des rot markierten Landes?|San José;San Jose|7c9f00ec
+haupt|2|Wie heißt die Hauptstadt des rot markierten Landes?|Bern|2b57a7d3
+haupt|4|Wie heißt die Hauptstadt des rot markierten Landes?|Vilnius;Wilna|4b718367
+haupt|4|Wie heißt die Hauptstadt des rot markierten Landes?|Ulaanbaatar;Ulan Bator;Ulan-Bator|0db5872c
+haupt|4|Wie heißt die Hauptstadt des rot markierten Landes?|Kampala|5c97119d
+haupt|2|Wie heißt die Hauptstadt des rot markierten Landes?|Helsinki|0f497dff
+haupt|3|Wie heißt die Hauptstadt des rot markierten Landes?|Bukarest|60bb2564
+haupt|2|Wie heißt die Hauptstadt des rot markierten Landes?|Santiago de Chile;Santiago|873a22ed
+haupt|4|Wie heißt die Hauptstadt des rot markierten Landes?|Asunción;Asuncion|a13fe7a8
+haupt|4|Wie heißt die Hauptstadt des rot markierten Landes?|Port-au-Prince|e83a323a
+haupt|3|Wie heißt die Hauptstadt des rot markierten Landes?|Santo Domingo|a1d0f9eb
+haupt|3|Wie heißt die Hauptstadt des rot markierten Landes?|Beirut|054b570f
+haupt|4|Wie heißt die Hauptstadt des rot markierten Landes?|Maputo|16399cad
+haupt|4|Wie heißt die Hauptstadt des rot markierten Landes?|Harare|d25a0d8b
+haupt|3|Wie heißt die Hauptstadt des rot markierten Landes?|Minsk|1285e767
+haupt|3|Wie heißt die Hauptstadt des rot markierten Landes?|Rabat|fd8cf179
+haupt|3|Wie heißt die Hauptstadt des rot markierten Landes?|Riad|dbd00570
+haupt|3|Wie heißt die Hauptstadt des rot markierten Landes?|Abu Dhabi|ae1c1c61
+haupt|3|Wie heißt die Hauptstadt des rot markierten Landes?|Kingston|c934e6a6
+haupt|2|Wie heißt die Hauptstadt des rot markierten Landes?|Kairo|91f73318
+haupt|3|Wie heißt die Hauptstadt des rot markierten Landes?|Bogotá;Bogota|45d2f883
+haupt|3|Wie heißt die Hauptstadt des rot markierten Landes?|Panama-Stadt;Panama City;Panama|dd09b2aa
+haupt|4|Wie heißt die Hauptstadt des rot markierten Landes?|Kinshasa|b58f3c24
+haupt|3|Wie heißt die Hauptstadt des rot markierten Landes?|Montevideo|be46bda7
+haupt|4|Wie heißt die Hauptstadt des rot markierten Landes?|Maskat|cfe1bc93
+haupt|3|Wie heißt die Hauptstadt des rot markierten Landes?|Tunis|d0800edd
+haupt|4|Wie heißt die Hauptstadt des rot markierten Landes?|Riga|1bc00446
+haupt|2|Wie heißt die Hauptstadt des rot markierten Landes?|Bangkok|d7ab77e6
+haupt|5|Wie heißt die Hauptstadt des rot markierten Landes?|Yamoussoukro|2e40a5a3
+haupt|5|Wie heißt die Hauptstadt des rot markierten Landes?|Duschanbe|6a12443a
+haupt|5|Wie heißt die Hauptstadt des rot markierten Landes?|Kigali|fd3c32a3
+haupt|5|Wie heißt die Hauptstadt des rot markierten Landes?|Nouakchott|e2e70fba
+haupt|5|Wie heißt die Hauptstadt des rot markierten Landes?|Astana|c4c321b1
+haupt|5|Wie heißt die Hauptstadt des rot markierten Landes?|Paramaribo|23eb9a96
+haupt|5|Wie heißt die Hauptstadt des rot markierten Landes?|Port Moresby|65451fab
+haupt|5|Wie heißt die Hauptstadt des rot markierten Landes?|Monrovia|f4046f88
+haupt|5|Wie heißt die Hauptstadt des rot markierten Landes?|Pristina|b854dde8
+haupt|5|Wie heißt die Hauptstadt des rot markierten Landes?|Aşgabat;Aschgabat|bbcd4595

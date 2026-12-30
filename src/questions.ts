@@ -6,6 +6,10 @@ import { read } from './fragen/lies'
 import { sort } from './fragen/sorten'
 import { stage, typed } from './fragen/stufen'
 import NEW from './fragen/neu3'
+import EMOJI from './fragen/emoji'
+import SPRUCH from './fragen/spruch'
+import YOUTUBE from './fragen/youtube'
+import { PICS, STEPS_Q } from './fragen/bilder'
 
 /**
  * Fragen. Format je Zeile: Schwierigkeit|Frage|Antwort;erlaubte Variante;…
@@ -27,6 +31,10 @@ export interface Question {
   abcd?: boolean
   /** geht auch ohne Auswahl (für die Bluff-Runde) */
   free?: boolean
+  /** Bilderfrage: Name der Datei in public/bild (ohne .webp) */
+  pic?: string
+  /** Stationen, die nacheinander eingeblendet werden (z. B. Vereine eines Spielers) */
+  steps?: string[]
   /** Schätzfrage: so weit darf man danebenliegen */
   tol?: number
 }
@@ -42,7 +50,7 @@ export const CATS: Record<string, string> = {
   flaggen: 'Flaggen', zitate: 'Filmzitate', luft: 'Flugzeuge & Schiffe', verkehr: 'Straßenverkehr', recht: 'Recht & Gesetz', krimi: 'Gangster & Krimi', rekorde: 'Rekorde', urlaub: 'Reisen & Urlaub', werkzeug: 'Heimwerken',
   feste: 'Feste & Bräuche', gruender: 'Firmen & Gründer', dino: 'Dinos & Urzeit', fitness: 'Fitness', wetter: 'Wetter', usa: 'USA', ussport: 'US-Sport', kampf: 'Kampfsport & Wrestling',
   militaer: 'Krieg & Militär', skandal: 'Skandale & Betrug', luxus: 'Luxus & Uhren', psycho: 'Psychologie', medizin: 'Medizin', spion: 'Spione & Geheimdienste',
-  kurios: 'Kurioses', dach: 'Österreich & Schweiz', adel: 'Könige & Adel', denker: 'Philosophen & Denker', comedy: 'Comedy', kata: 'Katastrophen', feiern: 'Festivals & Clubs',
+  kurios: 'Kurioses', dach: 'Österreich & Schweiz', adel: 'Könige & Adel', denker: 'Philosophen & Denker', comedy: 'Comedy', kata: 'Katastrophen', feiern: 'Festivals & Clubs', youtube: 'YouTube Prime',
   falle: 'Klingt leicht', emoji: 'Emoji-Rätsel', stimmts: 'Stimmt’s?', schaetz: 'Schätzfrage',
 }
 
@@ -409,4 +417,4 @@ function line(c: string, text: string): Question {
   return x ? { ...base, opts: x.split(';'), free: plus === '+' } : base
 }
 const OLD = [RAW, MORE, MORE3].flatMap((x) => Object.entries(x)).flatMap(([c, block]) => block.trim().split('\n').map((x) => line(c, x)))
-export const QUESTIONS: Question[] = adjust([...OLD, ...BLOCKS.flatMap((b) => read(b, line))]).map(sort).map(stage).concat(read(NEW, line)).map(typed)
+export const QUESTIONS: Question[] = adjust([...OLD, ...BLOCKS.flatMap((b) => read(b, line))]).map(sort).map(stage).concat([NEW, EMOJI, SPRUCH, YOUTUBE].flatMap((b) => read(b, line))).map(typed).concat(PICS, STEPS_Q)

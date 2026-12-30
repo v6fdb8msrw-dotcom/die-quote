@@ -1,26 +1,5 @@
 /** Neue Kategorien vom 30.12.2026, direkt in den fünf Stufen (1 leicht bis 5 Experte). 3 wird frei beantwortet, 4 und 5 mit Auswahl. */
 export default `
-#anime
-2|Welcher Junge mit Strohhut will König der Piraten werden?|Ruffy;Monkey D. Ruffy;Luffy
-3|In welchem Anime schreibt Light Yagami Namen in ein Notizbuch, und die Leute sterben?|Death Note
-3|In welchem Anime fressen Riesen die Menschen hinter hohen Mauern?|Attack on Titan;Shingeki no Kyojin
-3|In welchem Anime jagt Tanjiro Dämonen, um seine Schwester Nezuko zu heilen?|Demon Slayer;Kimetsu no Yaiba
-3|Welches Studio machte „Chihiros Reise ins Zauberland“ und „Mein Nachbar Totoro“?|Studio Ghibli;Ghibli
-3|Wie heißt der stärkste Rivale von Son Goku, der Prinz der Saiyajins?|Vegeta
-3|Welches Tier steckt in Naruto versiegelt: der neunschwänzige …?|Fuchs
-3|Welche Mondkriegerin heißt eigentlich Bunny Tsukino?|Sailor Moon
-4|Wie heißt der glatzköpfige Held, der jeden Gegner mit einem Schlag besiegt?|Saitama|Genos;Mob;Krillin|+
-4|Welcher Detektiv jagt in „Death Note“ den Mörder Kira?|L|M;N;Ryuk|+
-4|Wer zeichnete „Dragon Ball“?|Akira Toriyama|Eiichirō Oda;Masashi Kishimoto;Osamu Tezuka|+
-4|Wer zeichnet „One Piece“?|Eiichirō Oda|Akira Toriyama;Tite Kubo;Hiro Mashima|+
-4|Wie heißt der Regisseur von „Prinzessin Mononoke“?|Hayao Miyazaki|Satoshi Kon;Makoto Shinkai;Mamoru Hosoda|+
-4|Wie viele Schwerter benutzt Zorro aus „One Piece“ am liebsten?|Drei|Zwei;Eins;Vier|+
-4|In welche Richtung liest man einen japanischen Manga?|Von rechts nach links|Von links nach rechts;Von unten nach oben;Von der Mitte nach außen|+
-5|Wie heißt die Hauptfigur in „Attack on Titan“?|Eren Jäger|Levi Ackermann;Armin Arlert;Reiner Braun|+
-5|Wie heißt der Todesgott, dem in „Death Note“ das Notizbuch gehörte?|Ryuk|Rem;Kira;Sukuna|+
-5|In welchem Beruf arbeitet Spike Spiegel aus „Cowboy Bebop“?|Kopfgeldjäger|Koch;Polizist;Pilot im Militär|+
-5|Welcher Anime-Film spielt in „Neo-Tokio“ mit einem roten Motorrad?|Akira|Ghost in the Shell;Perfect Blue;Paprika|+
-5|Wie heißt das Dorf, aus dem Naruto kommt?|Konohagakure|Sunagakure;Kirigakure;Karakura|+
 #militaer
 2|Welches Land warf Atombomben auf Hiroshima und Nagasaki?|USA;Amerika;Vereinigte Staaten
 3|Auf welche Stadt fiel die zweite Atombombe?|Nagasaki
@@ -84,28 +63,6 @@ export default `
 5|Wie heißt der größte je gefundene Rohdiamant?|Cullinan|Hope;Koh-i-Noor;Orlow|+
 5|Welcher Konzern besitzt Louis Vuitton, Dior und Moët?|LVMH|Kering;Richemont;Hermès|+
 5|Wem gehört der Konzern LVMH hauptsächlich?|Bernard Arnault|François Pinault;Amancio Ortega;Giorgio Armani|+
-#zocken
-3|Wie heißen beim Texas Hold’em die drei ersten offenen Karten?|Flop;Der Flop
-3|Wie heißt die letzte Karte in der Mitte beim Texas Hold’em?|River;Der River
-3|Wie nennt man beim Poker den Einsatz aller Chips?|All-in;All in
-3|Wie heißt der Angestellte, der im Casino den Roulettetisch leitet?|Croupier;Der Croupier
-3|Wie viele Karten hat jeder Spieler beim Texas Hold’em auf der Hand?|2|3;4;5|?
-4|Was bekommt man beim Roulette für eine richtige Zahl?|Das 35-Fache|Das 10-Fache;Das 50-Fache;Das 100-Fache|+
-4|Wie viel zählt das Ass beim Blackjack?|1 oder 11|Immer 1;Immer 11;10|+
-4|Bis zu welcher Punktzahl muss der Dealer beim Blackjack normalerweise ziehen?|16|12;14;19|+
-4|Was schlägt beim Poker ein Full House?|Vierling|Flush;Straße;Drilling|+
-4|Womit unterscheidet sich das amerikanische Roulette vom französischen?|Doppelnull|Keine Null;Drei Kugeln;Nur rote Felder|+
-4|Welche Hand heißt „Pocket Rockets“?|Zwei Asse|Zwei Könige;Zwei Damen;Ass und König|+
-4|Was ist beim Poker ein „Bluff“ mit Karten, die sich noch verbessern können?|Semi-Bluff|Slow Play;Bad Beat;Check-Raise|+
-4|In welcher Stadt findet jedes Jahr die Poker-WM (WSOP) statt?|Las Vegas|Atlantic City;Monaco;Macau|+
-4|In welchem Kurort verzockte Dostojewski sein Geld und fand Stoff für „Der Spieler“?|Wiesbaden|Bad Kissingen;Bad Reichenhall;Karlsbad|+
-4|Wie hoch ist die Chance auf einen Pasch mit zwei Würfeln?|1 zu 6|1 zu 12;1 zu 36;1 zu 3|+
-5|Welche Hand heißt „Dead Man’s Hand“?|Asse und Achten|Könige und Dreien;Damen und Siebenen;Buben und Zehnen|+
-5|Welcher Revolverheld soll mit der „Dead Man’s Hand“ erschossen worden sein?|Wild Bill Hickok|Billy the Kid;Jesse James;Doc Holliday|+
-5|Welche Summe ergeben alle Zahlen des Roulette-Rads?|666|630;777;703|+
-5|Welcher Deutsche gewann 2011 das Main Event der Poker-WM?|Pius Heinz|Boris Becker;Fedor Holz;Jan Heitmann|+
-5|Wie viele verschiedene Tipps gibt es bei Lotto 6 aus 49 ungefähr, ohne Superzahl?|14 Millionen|1,4 Millionen;140 Millionen;4 Millionen|+
-5|Welche Stadt macht mit Casinos mehr Umsatz als Las Vegas?|Macau|Monte Carlo;Singapur;Manila|+
 #psycho
 3|Wer gilt als Vater der Psychoanalyse und hatte eine berühmte Couch?|Sigmund Freud;Freud
 3|Wessen Hunde sabberten beim Klang einer Glocke?|Pawlow;Iwan Pawlow;Pawlows

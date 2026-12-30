@@ -39,7 +39,6 @@ technik|2|Nenne 5 Einheiten für Speichergrößen.|Bit/Byte/Kilobyte;KB/Megabyte
 alltag|1|Nenne 5 Monate, die 31 Tage haben.|Januar/März/Mai/Juli/August/Oktober/Dezember
 alltag|1|Nenne 5 Farben, die es bei den Gürteln im Judo gibt.|Weiß/Gelb/Orange/Grün/Blau/Braun/Schwarz/Rot
 alltag|2|Nenne 5 der 10 biblischen Plagen.|Blut;Wasser wird zu Blut;Blutwasser/Frösche;Froschplage/Stechmücken;Mücken/Stechfliegen;Fliegen;Ungeziefer/Viehpest;Viehseuche;Pest/Geschwüre;Beulen;Blattern/Hagel/Heuschrecken;Heuschreckenplage/Finsternis;Dunkelheit/Tod der Erstgeborenen;Erstgeborene;Tod der Erstgeburt
-alltag|1|Nenne 5 Kartenkombinationen beim Pokern.|High Card;Höchste Karte/Paar;Pair;Ein Paar/Zwei Paare;Two Pair/Drilling;Three of a Kind/Straße;Straight/Flush/Full House/Vierling;Four of a Kind;Poker/Straight Flush/Royal Flush
 alltag|2|Nenne 5 Rentiere vom Weihnachtsmann mit ihren englischen Namen.|Rudolph;Rudolf/Dasher/Dancer/Prancer/Vixen/Comet/Cupid/Donner;Donder/Blitzen;Blitz
 essen|2|Nenne 5 Kaffeespezialitäten von der Tafel im Café.|Espresso/Cappuccino/Latte Macchiato/Café Latte;Caffè Latte;Latte/Flat White/Americano/Milchkaffee;Café au Lait/Mocha;Mokka/Cortado/Ristretto/Doppio;Doppelter Espresso/Lungo/Espresso Macchiato;Macchiato/Cold Brew/Eiskaffee;Iced Coffee/Filterkaffee;Kaffee/Affogato/Irish Coffee/Wiener Melange;Melange/Café Crema;Crema/Frappé;Frappuccino/Iced Latte/Einspänner/Galão/Espresso Tonic/Dirty Chai/Café Cubano
 marken|1|Nenne die 5 Tech-Riesen, für die früher „GAFAM“ stand.|Google;Alphabet/Apple/Facebook;Meta/Amazon/Microsoft

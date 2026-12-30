@@ -11,7 +11,7 @@ it('Katalog', () => {
     const e = (m: string) => bad.push(`${m}: [${q.c}] ${q.q} → ${q.a[0]}`)
     const k = norm(q.q); if (seen.has(k)) e('DOPPELT'); seen.set(k, i)
     if (!CATS[q.c] || ![1, 2, 3, 4, 5].includes(q.d) || !q.a[0]) e('KAPUTT')
-    if (!q.opts && q.tol === undefined && q.d > 3) e('OHNE AUSWAHL')
+    if (!q.opts && !q.alt && q.tol === undefined && q.d > 3) e('OHNE AUSWAHL')
     for (const a of q.opts ? [q.a[0]] : q.a) if (!solves(a, q)) e('ANTWORT UNGÜLTIG ' + a)
     for (const o of q.opts ?? q.alt ?? []) if (solves(o, q)) e('FALSCHE GILT ' + o)
     const z = options(quick(q)); if (z && q.c !== 'stimmts' && new Set(z).size !== 4) e('AUSWAHL ' + z)

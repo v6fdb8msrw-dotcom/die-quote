@@ -256,9 +256,6 @@ export default `
 1|Welche Schachfigur ist die mächtigste?|Dame;Königin|König;Turm;Läufer|?
 2|Welche Schachfigur zieht nur schräg?|Läufer|Turm;Springer;Bauer|?
 2|Wie viele Karten hat ein Skatblatt?|32|36;52;24|?
-2|Wie viele Karten hat ein Pokerblatt ohne Joker?|52|32;48;54|?
-2|Wie heißt das beste Blatt beim Poker?|Royal Flush|Full House;Vierling;Straße|?
-2|Was ist beim Poker ein Drilling plus ein Paar?|Full House|Flush;Vierling;Straße|?
 2|Wie viele Würfel braucht man bei Kniffel?|5|6;3;4|?
 1|Wie viele Punkte bringt ein Kniffel?|50|30;40;100|?
 2|Wie viele Augen hat ein Spielwürfel insgesamt?|21|18;24;20|?

@@ -3,7 +3,7 @@ import { STUFEN } from './fragen/stufen'
 import { Heart, Maximize, Pause, Play, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import QRCode from 'qrcode'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { beatOf, leftOver, bombOf, cardDue, cardOf, HALF, halfOrder, here, knows, donAt, up, BAD, BOUNTY, DUEL, climbing, suspects, extraOf, hidden, omenText, tipPay, GOOD, LENGTHS, STEPS, turnOf, worth, SHERIFF, VISITS, LIST_PAY, LIST_RANGES, missOpen, answering, bettors, bluffOrder, closest, debt, dummTurn, elected, isSingle, minutes, nearPot, num, off, pollCount, PRIZE, questionVisible, RANGES, ranking, revealOrder, SPECIALS, teamOf, type Player, type State } from './engine'
+import { asked, beatOf, leftOver, bombOf, cardDue, cardOf, HALF, halfOrder, here, knows, donAt, up, BAD, BOUNTY, DUEL, climbing, suspects, extraOf, hidden, omenText, tipPay, GOOD, LENGTHS, STEPS, turnOf, worth, SHERIFF, VISITS, LIST_PAY, LIST_RANGES, missOpen, answering, bettors, bluffOrder, closest, debt, dummTurn, elected, isSingle, minutes, nearPot, num, off, pollCount, PRIZE, questionVisible, RANGES, ranking, revealOrder, SPECIALS, teamOf, type Player, type State } from './engine'
 import { colorOf, handValue, isBlackjack } from './casino'
 import { LIST_MISSES, LIST_NEED, LISTS } from './lists'
 import { code, getSnap, host, now, subscribe } from './host'
@@ -12,7 +12,7 @@ import { Avatar, BIRDS, Chip, COLORS, Count, fmt, LETTERS, Logo, LOOKS, MODS, Po
 import { fill, RULES } from './regeln'
 import { ROLL } from './pub/casino'
 import { Stage } from './pub/stage'
-import { quick, CATS, options, QUESTIONS, solution, type Question } from './questions'
+import { full, quick, CATS, options, QUESTIONS, solution, type Question } from './questions'
 import { isMuted, setMuted, sfx, unlock } from './sound'
 
 const rand = (seed: number) => {
@@ -297,7 +297,7 @@ export function Center({ s }: { s: State }) {
   }
   if (s.guest) return <Pop className="center"><h2>Der Bankvogel bringt {name(s, s.guest)} einen Kredit</h2><p>Abgerechnet wird am Ende, mit Zinsen.</p></Pop>
   if (!r) return null
-  const q = QUESTIONS[r.q]
+  const q = asked(r)
   const mod = MODS[r.mod]
   const info = ROUND[r.kind]
   const who = r.who[0]
@@ -305,7 +305,7 @@ export function Center({ s }: { s: State }) {
   if (s.phase === 'title' && r.kind === 'kopfgeld') return <Wanted s={s} />
   if (s.phase === 'title' && r.kind === 'gericht') return <div className="center"><h2 className="big">{name(s, who)} steht vor Gericht</h2><p>{fmt(debt(s.players.find((p) => p.id === who)!))} Schulden! Eine richtige Antwort streicht die Hälfte, eine falsche macht sie noch größer.</p></div>
   if (s.phase === 'title' && r.kind === 'don') return <div className="center"><h2 className="big">Don Krähone kassiert Schutzgeld</h2><p>Eine Frage für alle. Wer falsch liegt, zahlt {BAD.don[0] * 100} Prozent seiner Chips an die, die es wissen.</p></div>
-  if (s.phase === 'wahl') return <Pop className="center"><h2>{name(s, who)} darf sich das Thema aussuchen</h2><div className="pickcat">{r.choice!.map((i, k) => <span key={i}>{k > 0 && <i>oder</i>}<b>{CATS[QUESTIONS[i].c]}</b></span>)}</div><p>Das Vorrecht des Letzten.</p></Pop>
+  if (s.phase === 'wahl') return <Pop className="center"><h2>{name(s, who)} {q.d === 5 ? 'bekommt eine Expertenfrage' : 'darf sich ein Thema wünschen'}</h2><div className="pickcat">{r.choice!.map((i, k) => <span key={i}>{k > 0 && <i>oder</i>}<b>{CATS[QUESTIONS[i].c]}</b></span>)}</div><p>{q.d === 5 ? 'Welches ist dein Fachgebiet? Such es dir am Handy aus.' : 'Das Vorrecht des Letzten. Such es dir am Handy aus.'}</p></Pop>
   if (s.phase === 'title')
     return (
       <Pop className="center">
@@ -435,7 +435,7 @@ export function Center({ s }: { s: State }) {
 
 /** Abstauber: Die Lösung bleibt geheim, die anderen dürfen buzzern */
 function Dust({ s, cat }: { s: State; cat: React.ReactNode }) {
-  const z = s.spatz!, r = s.r!, q = QUESTIONS[r.q], who = r.who[0], o = leftOver(s), all = options(q)
+  const z = s.spatz!, r = s.r!, q = asked(r), who = r.who[0], o = leftOver(s), all = options(q)
   if (s.phase === 'dreck') return (
     <Pop className="center" key="dreck">
       <h2 className="big">{r.typed[who] ? `„${r.typed[who]}“ ist falsch!` : 'Keine Antwort!'}</h2>
@@ -494,7 +494,7 @@ function Wanted({ s }: { s: State }) {
 
 /** Schutzgeld: Der Don geht reihum, jede Antwort kommt erst, wenn er vor dem Spieler steht. */
 function RevealDon({ s }: { s: State }) {
-  const r = s.r!, q = QUESTIONS[r.q]
+  const r = s.r!, q = asked(r)
   const t = usePast(s)
   const i = Math.min(r.who.length - 1, r.who.findLastIndex((_, k) => t >= donAt(k) - 1.4)), id = r.who[i]
   const shot = i >= 0 && t >= donAt(i)
@@ -521,7 +521,7 @@ const flipIn = { initial: { opacity: 0, rotateX: 80 }, animate: { opacity: 1, ro
 
 function RevealAll({ s }: { s: State }) {
   const r = s.r!
-  const q = QUESTIONS[r.q]
+  const q = asked(r)
   const near = r.kind === 'near'
   const order = revealOrder(s)
   const n = useSteps(order.length, beatOf(s, r.kind) * 1000)
@@ -601,7 +601,7 @@ function Oracle({ s }: { s: State }) {
 }
 
 function Police({ s }: { s: State }) {
-  const z = s.razzia!, t = usePast(s), q = QUESTIONS[z.q], all = here(s)
+  const z = s.razzia!, t = usePast(s), q = full(QUESTIONS[z.q]), all = here(s)
   if (s.phase === 'razzia') return <Pop className="center"><h2 className="big">Razzia! Keiner verlässt den Raum</h2><p>Gleich kommt eine Frage an alle. Wer sie nicht weiß, macht sich verdächtig.</p></Pop>
   if (s.phase === 'verhoer' || t < 2.4) return (
     <div className="center"><h2>{q.q}</h2>
@@ -666,7 +666,7 @@ function RevealBluff({ s }: { s: State }) {
   const names = (ids: string[]) => ids.map((i) => name(s, i)).join(', ')
   return (
     <div className="center wide">
-      <h2 className="q long">{QUESTIONS[r.q].q}</h2>
+      <h2 className="q long">{asked(r).q}</h2>
       <ul className={'answers bluff' + (order.length > 6 ? ' tight' : '')}>
         {order.slice(0, n + 1).map((x) => {
           const fell = Object.keys(r.bets).filter((i) => r.bets[i].on === x.id)

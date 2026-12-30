@@ -392,10 +392,6 @@ leerer Kreis=Chemische Reinigung;Reinigung
 2|Wie heißt das Gotteshaus der Muslime?|Moschee
 2|Wie heißt das heilige Buch der Juden?|Tora;Thora
 2|Wie viele Blätter hat ein Skatblatt für jeden der drei Spieler?|10|8;12;9|?
-2|Welche Karte ist beim Poker die höchste?|Ass
-2|Wie heißt die beste Hand beim Poker?|Royal Flush|Full House;Straight Flush;Vierling|?
-2|Was ist beim Poker besser: Flush oder Straße?|Flush
-2|Was ist beim Poker ein „Full House“?|Drilling und Paar;Drilling und ein Paar;Ein Drilling und ein Paar|Vier Gleiche;Fünf in Reihe;Zwei Paare|?
 2|Auf wie viele Punkte will man beim Blackjack kommen?|21
 2|Wie viele Zahlen hat das Roulette-Rad mit der Null?|37|36;38;40|?
 2|Welche Farbe hat die Null beim Roulette?|Grün

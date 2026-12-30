@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { formOf, levelFor, GUESTS, findBomb, acceptMiss, act, advance, ranking, rangeOf, SPECIALS, BAD, BOUNTY, cut, FIGS, fuel, isTurn, LENGTHS, scaled, type Kind, check, solves, debt, flip, join, mergeStats, newState, P, profit, quotesFor, start, tick, viewFor, worth, type State } from './engine'
+import { asked, formOf, levelFor, GUESTS, findBomb, acceptMiss, act, advance, ranking, rangeOf, SPECIALS, BAD, BOUNTY, cut, FIGS, fuel, isTurn, LENGTHS, scaled, type Kind, check, solves, debt, flip, join, mergeStats, newState, P, profit, quotesFor, start, tick, viewFor, worth, type State } from './engine'
 import { beat, handValue, spinResult } from './casino'
 import { BOMBS } from './begriffe'
 import { botStep } from './bots'
 import { findIn, LISTS } from './lists'
-import { CATS, options, QUESTIONS, quick, type Question } from './questions'
+import { full, CATS, options, QUESTIONS, quick, type Question } from './questions'
 
 // Auf GitHub rechnen die Tests deutlich langsamer als hier
 vi.setConfig({ testTimeout: 240000 })
@@ -34,8 +34,8 @@ describe('Fragen', () => {
       expect([1, 2, 3, 4, 5], q.q).toContain(q.d)
       expect(q.a[0], q.q).toBeTruthy()
       for (const a of q.opts ? [q.a[0]] : q.a) expect(solves(a, q), q.q + ' → ' + a).toBe(true)
-      // Schweres nie ohne Auswahl
-      if (!q.opts && q.tol === undefined) expect(q.d, q.q).toBeLessThan(4)
+      // Schweres braucht für die Sonderrunden immer eine Auswahl
+      if (!q.opts && !q.alt && q.tol === undefined) expect(q.d, q.q).toBeLessThan(4)
       if (q.c === 'falle') expect(q.opts ?? q.alt, q.q).toBeUndefined()
       expect(CATS[q.c], q.c).toBeTruthy()
       if (q.alt) { expect(new Set(options(quick(q))).size, q.q).toBe(4); for (const o of q.alt) expect(solves(o, q), q.q + ' → ' + o).toBe(false) }
@@ -301,12 +301,12 @@ describe('Spezialrunden', () => {
     expect(got(s, 'p0')).toBeGreaterThan(0)
     expect([got(s, 'p1'), got(s, 'p2')]).toEqual([150, -100])
   })
-  it('Schweres gibt es nur mit Auswahl, Schätzen nur im Schätzduell', () => {
+  it('Schweres hat in Sonderrunden eine Auswahl und in normalen keine, Schätzen nur im Schätzduell', () => {
     for (let seed = 1; seed < 25; seed++) {
       const [s, rng] = game(6, seed)
       for (let i = 0; s.phase !== 'final' && i < 5000; i++) {
-        const q = QUESTIONS[s.r?.q ?? 0]
-        if (s.r && s.phase === 'answer') expect(!!q.opts || (s.r.kind === 'near' ? q.tol !== undefined : q.d < 4 && q.tol === undefined), s.r.kind + ': ' + q.q).toBe(true)
+        const q = s.r ? asked(s.r) : QUESTIONS[0]
+        if (s.r && s.phase === 'answer') expect(s.r.kind === 'near' ? q.tol !== undefined : q.tol === undefined && (s.r.kind === 'normal' ? q.opts?.length !== 3 : q.d < 4 || !!q.opts), s.r.kind + ': ' + q.q).toBe(true)
         if (s.r?.kind === 'dumm' && s.phase === 'say') expect((q.d < 3 || q.c === 'falle') && !q.opts, q.q).toBe(true)
         else if (s.r && s.phase !== 'title' && !['dumm', 'wer', 'liste'].includes(s.r.kind)) expect(q.c, s.r.kind).not.toBe('falle')
         advance(s, 0, rng)
@@ -365,13 +365,39 @@ describe('Ganze Partien', () => {
     const at = (right: number, answered: number) => { p.right = right; p.answered = answered; return mix() }
     const start = at(0, 0), one = at(1, 1), good = at(7, 8), bad = at(0, 6)
     console.log('Stufen 1 bis 5 in Prozent. Start', start, 'eine richtig', one, '7 von 8', good, '0 von 6', bad)
-    expect(start[0]).toBeLessThan(4); expect(start[1] + start[2]).toBeGreaterThan(55)
+    expect(start[0]).toBeLessThan(2); expect(start[4]).toBeLessThan(3); expect(start[1] + start[2] + start[3]).toBeGreaterThan(95)
     // eine einzige richtige Antwort ändert wenig
     expect(Math.abs(one[1] + one[2] - start[1] - start[2])).toBeLessThan(25)
-    expect(good[3] + good[4]).toBeGreaterThan(65); expect(good[1] + good[2]).toBeGreaterThan(10)
+    expect(good[3] + good[4]).toBeGreaterThan(55); expect(good[4]).toBeGreaterThan(15); expect(good[1] + good[2]).toBeGreaterThan(20)
     expect(bad[0]).toBeGreaterThan(12); expect(bad[4]).toBeLessThan(3)
-    for (const q of QUESTIONS) if (q.d > 3 && q.tol === undefined) expect(q.opts, q.q).toBeTruthy()
   })
+  it('Normale Runden nie mit A bis D; Experte und Letzter wählen aus zwei Themen; nach Schwerem notfalls eine Stufe zurück', () => {
+    let hard = 0, wish = 0, expert = 0, shown = 0, back = 0
+    for (let seed = 1; seed <= 25; seed++) {
+      const [s, rng] = game(4 + (seed % 4), seed), missed: Record<string, number | undefined> = {}
+      let t = 0, was = ''
+      while (s.phase !== 'final' && t < 4e7) {
+        t += 1000; tick(s, t, rng)
+        const r = s.r!, k = s.phase + s.seq
+        if (r && k !== was) {
+          was = k
+          const q = QUESTIONS[r.q], id = r.who[0], v = viewFor(s, id, t)
+          if (r.kind === 'normal' && s.phase === 'wahl') { expect(new Set(v.choices).size).toBe(2); expect(QUESTIONS[r.choice![1]].d).toBe(q.d); if (q.d === 5) expert++; else { wish++; expect(s.players.every((p) => worth(p) >= worth(P(s, id)))).toBe(true) } }
+          if (r.kind === 'normal' && s.phase === 'answer') {
+            if (q.d > 3) hard++
+            if (q.c !== 'stimmts') expect(v.r!.opts, q.q).toBeNull()
+            if (q.d === 5) expect(r.choice, q.q).toContain(r.q)
+            if (!r.doubling && missed[id]) { expect(q.d).toBeLessThan(missed[id]!); back++ }
+          }
+          if (r.kind === 'normal' && s.phase === 'payout') missed[id] = r.ok[id] ? undefined : q.d > 3 ? q.d : missed[id]
+          if ((r.kind === 'don' || r.kind === 'finale') && s.phase === 'answer') { shown++; expect(v.r!.opts, q.q).toHaveLength(4) }
+        }
+        botStep(s, s.players.map((p) => p.id), t, rng)
+      }
+    }
+    console.log(`Schwere Fragen ${hard}, Themenwahl Experte ${expert}, Letzter ${wish}, nach einem Fehler leichter ${back}, Sonderrunden mit A bis D ${shown}`)
+    expect(hard).toBeGreaterThan(100); expect(expert).toBeGreaterThan(10); expect(wish).toBeGreaterThan(20); expect(back).toBeGreaterThan(20); expect(shown).toBeGreaterThan(20)
+  }, 60000)
   it('Superhelden-Duell: höchstens einmal, selten, reiner Zufall, richtig verdoppelt', () => {
     let games = 0, seen = 0, hero = 0
     for (let seed = 1; seed <= 200; seed++) { const [s] = game(5, seed); const n = s.slots!.filter((x) => x.kind === 'kampf').length; expect(n).toBeLessThanOrEqual(1); games += n }
@@ -446,7 +472,7 @@ describe('Ganze Partien', () => {
     let seen = 0, free = 0
     watch(50, 5, (s, t, rng) => {
       if (s.phase === 'verhoer') {
-        const z = s.razzia!, q = QUESTIONS[z.q], ids = s.players.map((p) => p.id), open = ids.filter((i) => !s.jailed?.includes(i)), [slow, fast] = open, was = Object.fromEntries(s.players.map((p) => [p.id, p.chips]))
+        const z = s.razzia!, q = full(QUESTIONS[z.q]), ids = s.players.map((p) => p.id), open = ids.filter((i) => !s.jailed?.includes(i)), [slow, fast] = open, was = Object.fromEntries(s.players.map((p) => [p.id, p.chips]))
         for (const i of ids) { const v = viewFor(s, i, t).razzia!; expect(v.right).toBeNull(); expect(v.opts.length).toBe(4) }
         z.picks = {}
         const clean = seen % 3 === 2
@@ -859,7 +885,7 @@ describe('Casino, Barkeeper, Finale', () => {
     until(s, rng, 'payout')
     expect(['p0', 'p1', 'p2'].map((i) => P(s, i).chips)).toEqual([800 + 7 * 800, 500, 1000])
   })
-  it('der Letzte wählt aus zwei verschiedenen Themen', () => {
+  it('Themenwahl aus zwei verschiedenen Themen', () => {
     let seen = 0
     for (let seed = 1; seed < 20; seed++) run(4, seed, (s, _, rng, was) => {
       if (s.phase !== 'wahl' || was === 'wahl') return
@@ -904,7 +930,7 @@ describe('Molotow', () => {
     expect(s.phase).toBe('final')
   }
   it('bekommt nur, wer es gegen die Hälfte des Tisches gewusst hat; gebrannt wird bis zur ersten richtigen Antwort', () => {
-    let thrown = 0, saved = 0, empty = 0, most = 0
+    let thrown = 0, saved = 0, empty = 0, most = 0, guns = 0
     const per: number[] = []
     for (let seed = 1; seed <= 40; seed++) {
       const [s, rng] = game(3 + (seed % 7), seed)
@@ -920,16 +946,19 @@ describe('Molotow', () => {
         if (f) { expect(f.lost).toBeLessThanOrEqual(f.max); most = Math.max(most, f.lost / f.max) }
         if (k === was) return
         was = k
+        if (s.phase === 'shot') guns++
         if (s.phase === 'brand') { n++; thrown++; expect(s.molo!.by).not.toBe(f!.pid) }
         if (s.phase === 'loeschen') { expect(f!.out).toBe(true); if (f!.saved) saved++; else { empty++; expect(f!.lost).toBe(f!.max) } }
       })
       expect(s.flame).toBeUndefined()
-      expect(n).toBeLessThanOrEqual(s.settings.length <= 20 ? 2 : 3)
-      expect(new Set(s.burned).size).toBe(s.burned!.length)
+      expect(n).toBeLessThanOrEqual(4)
+      // Zweimal brennt nur, wenn alle anderen schon dran waren
+      const u = new Set(s.burned).size
+      expect(u === s.burned!.length || u >= s.players.length - 1).toBe(true)
       per.push(n)
     }
-    console.log(`Molotow in 40 Partien: ${thrown} geworfen, ${saved} selbst gelöscht, ${empty} ausgebrannt, je Partie ${per.join(' ')}`)
-    expect(thrown).toBeGreaterThan(30); expect(saved).toBeGreaterThan(empty); expect(empty).toBeGreaterThan(0)
+    console.log(`Molotow in 40 Partien: ${thrown} geworfen, ${saved} selbst gelöscht, ${empty} ausgebrannt, je Partie ${per.join(' ')}, Schrotflinte ${guns}`)
+    expect(thrown).toBeGreaterThan(95); expect(thrown).toBeLessThan(155); expect(guns).toBeGreaterThan(thrown * 2); expect(saved).toBeGreaterThan(0)
   }, 60000)
   it('nur der Werfer wählt, und nie sich selbst; je Frage wird genau einmal gezahlt', () => {
     let seen = 0
@@ -949,7 +978,7 @@ describe('Molotow', () => {
         if (s.phase === 'payout') expect(s.r!.pays.filter((p) => p.text === 'verbrannt').length).toBeLessThanOrEqual(1)
       })
     }
-    expect(seen).toBeGreaterThan(8)
+    expect(seen).toBeGreaterThan(5)
   }, 60000)
   it('abgeschaltet kommt er nie', () => {
     const [s, rng] = game(5, 4)

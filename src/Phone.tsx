@@ -259,8 +259,8 @@ export function Panel({ v, me, ask }: { v: View; me: View['players'][0]; ask: As
   if (v.bar) return <Bar v={v} ask={ask} />
   if (v.casino) return <Table v={v} me={me} ask={ask} />
   if (v.phase === 'wahl') return v.r?.who[0] === v.you
-    ? <><h2>Du liegst hinten und suchst dir das Thema aus</h2><div className="list cats">{v.choices!.map((c, n) => <button key={c} onClick={() => ask({ t: 'wahl', n })}><span><b>{c}</b></span></button>)}</div></>
-    : <Wait t={`${nameOf(v, v.r!.who[0])} sucht das Thema aus`} p={v.choices!.join(' oder ')} />
+    ? <><h2>{v.r!.d === 5 ? 'Expertenfrage! Welches ist dein Fachgebiet?' : 'Du bist Letzter und darfst dir ein Thema wünschen'}</h2><div className="list cats">{v.choices!.map((c, n) => <button key={c} onClick={() => ask({ t: 'wahl', n })}><span><b>{c}</b></span></button>)}</div></>
+    : <Wait t={`${nameOf(v, v.r!.who[0])} ${v.r!.d === 5 ? 'bekommt eine Expertenfrage' : 'wünscht sich ein Thema'}`} p={v.choices!.join(' oder ')} />
   if (!v.r) return null
   const w = v as V
   const r = w.r

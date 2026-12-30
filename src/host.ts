@@ -29,7 +29,7 @@ let offset = 0
 const began = Date.now()
 /** Spielzeit (zum Testen beschleunigbar) */
 export const now = () => began + (Date.now() - began) * SPEED + offset
-const fresh = (): State => ({ ...newState(load<Stats>('stats', {}), load<number[]>('used6', []), load<Settings | undefined>('settings', undefined)), cast: load<State['cast']>('cast', undefined) })
+const fresh = (): State => ({ ...newState(load<Stats>('stats', {}), load<number[]>('used7', []), load<Settings | undefined>('settings', undefined)), cast: load<State['cast']>('cast', undefined) })
 
 export let code = ''
 let s: State = fresh()
@@ -59,7 +59,7 @@ function afterStep() {
   if (key === lastPhase) return
   lastPhase = key
   if (s.phase === 'final') save('stats', s.stats)
-  if (s.phase !== 'lobby') { save('used6', s.used); save('cast', s.cast) }
+  if (s.phase !== 'lobby') { save('used7', s.used); save('cast', s.cast) }
 }
 
 export function boot() {

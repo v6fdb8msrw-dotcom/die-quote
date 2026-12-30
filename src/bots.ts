@@ -1,7 +1,7 @@
 import { FIELDS, handValue } from './casino'
-import { act, fuel, rivals, leftOver, barTargets, bombOf, answering, bettors, tableMax, tableMin, loanLimit, finaleMin, climbing, dummTurn, targets, teamOf, type Msg, type State } from './engine'
+import { asked, act, fuel, rivals, leftOver, barTargets, bombOf, answering, bettors, tableMax, tableMin, loanLimit, finaleMin, climbing, dummTurn, targets, teamOf, type Msg, type State } from './engine'
 import { LISTS } from './lists'
-import { options, QUESTIONS, quick } from './questions'
+import { full, options, QUESTIONS, quick } from './questions'
 
 const LIES = ['Käsefondue', 'Helmut Kohl', 'Osnabrück', 'Seegurke', '1987', 'Der Mond', 'Lasagne', 'Dieter Bohlen', 'Bielefeld', 'Drei', 'Waschbär', 'Portugal']
 
@@ -13,10 +13,10 @@ export function botMove(s: State, pid: string, rng: () => number): Msg | null {
     case 'kampf': return s.kampf!.bets[pid] ? null : { t: 'kampf', on: rng() < 0.5 ? 0 : 1, amt: Math.max(50, Math.round(tableMax(s, pid) * [0.2, 0.5, 1][Math.floor(rng() * 3)])) }
     case 'raten': { const o = s.players.filter((p) => p.online); return s.elster!.picks[pid] ? null : { t: 'dieb', pid: o[Math.floor(rng() * o.length)].id } }
     case 'uhu': { const u = s.uhu!, o = [0, 1, 2].filter((i) => !u.block[pid]?.includes(i)); return u.picks[pid] === undefined && o.length ? { t: 'omen', n: o[Math.floor(rng() * o.length)] } : null }
-    case 'verhoer': { const z = QUESTIONS[s.razzia!.q]; return s.razzia!.picks[pid] ? null : { t: 'verhoer', text: rng() < 0.6 ? z.a[0] : z.opts![0], ms: 2000 + rng() * 6000 } }
+    case 'verhoer': { const z = full(QUESTIONS[s.razzia!.q]); return s.razzia!.picks[pid] ? null : { t: 'verhoer', text: rng() < 0.6 ? z.a[0] : z.opts![0], ms: 2000 + rng() * 6000 } }
     case 'erbe': { const t = s.testament!, z = t.qs[t.no]; return t.picks[pid]?.[t.no] ? null : { t: 'erbe', n: t.no, text: rng() < 0.6 ? z.a[0] : z.opts![0], ms: 2000 + rng() * 6000 } }
     case 'stoss': return rivals(s).includes(pid) && s.spatz!.press[pid] === undefined && rng() < 0.5 ? { t: 'staub', ms: 500 + rng() * 4000 } : null
-    case 'schnapp': { const o = leftOver(s); return s.spatz!.at === pid ? { t: 'answer', text: rng() < 0.55 ? QUESTIONS[s.r!.q].a[0] : o ? o[Math.floor(rng() * o.length)] : 'Banane' } : null }
+    case 'schnapp': { const o = leftOver(s); return s.spatz!.at === pid ? { t: 'answer', text: rng() < 0.55 ? asked(s.r!).a[0] : o ? o[Math.floor(rng() * o.length)] : 'Banane' } : null }
     case 'koffer': return s.koffer!.at === pid ? { t: 'koffer', yes: rng() < 0.7 } : null
     case 'tresen': { const o = barTargets(s); return s.bar?.by === pid ? { t: 'bar', pid: o[Math.floor(rng() * o.length)] } : null }
     case 'einsatz': return c!.ready.includes(pid) ? null : { t: 'table', bets: { bj: [tableMin(s, pid), tableMax(s, pid)][Math.floor(rng() * 2)] } }
@@ -29,7 +29,7 @@ export function botMove(s: State, pid: string, rng: () => number): Msg | null {
   }
   const r = s.r
   if (!r) return null
-  const q = QUESTIONS[r.q]
+  const q = asked(r)
   const reply = (): Msg => ({ t: 'answer', text: rng() < 0.62 ? q.a[0] : q.opts ? q.opts[0] : q.tol !== undefined ? String(Math.round(Number(q.a[0]) * 1.7)) : ['Keine Ahnung', 'Banane', '42', 'Lothar Matthäus'][Math.floor(rng() * 4)] })
   if (me.chips < loanLimit(s) && !r.bets[pid] && r.bids[pid] === undefined && (s.phase === 'bet' || s.phase === 'bid')) return { t: 'loan', big: rng() < 0.5 }
   const selfOpen = r.kind === 'normal' && r.who[0] === pid && r.selfStake === null

@@ -4,7 +4,7 @@ import type { Question } from '../questions'
  * Fünf Stufen (Tims Vorgabe): 1 leicht, 2 mittel, 3 knifflig, 4 schwer, 5 Experte.
  * Die älteren Fragendateien kennen nur 1 bis 3. Hier werden sie umgerechnet: 1 → 2, 2 → 3, 3 → 4, und die Regeln unten
  * schieben, was beim Durchlesen zu leicht oder schwerer war. Die erste passende Regel gilt. `neu3.ts` nutzt die fünf Stufen direkt.
- * Stufe 4 und 5 haben immer eine Auswahl A bis D, Stufe 1 kommt fast nur bei „Der Dümmste fliegt“ und bei Leuten, die gerade gar nichts wissen.
+ * In den normalen Runden wird immer getippt, A bis D gibt es nur in Sonderrunden (`typed`). Stufe 1 kommt fast nur bei „Der Dümmste fliegt“ und bei Leuten, die gerade gar nichts wissen.
  */
 export const STUFEN = ['', 'leicht', 'mittel', 'knifflig', 'schwer', 'Experte']
 /** Ältere Fragen, die jeder kennt */
@@ -58,4 +58,27 @@ export function stage(q: Question): Question {
   if (by < 4 || q.opts || q.tol !== undefined) return { ...q, d: by }
   // Schweres braucht eine Auswahl. Gibt es keine, bleibt die Frage bei „knifflig“
   return q.alt?.length === 3 ? { ...q, d: by, opts: q.alt, alt: undefined, free: true } : { ...q, d: 3 }
+}
+
+/** Geht nur mit Auswahl: Umschreibungen, mehrere denkbare Antworten oder lange Sätze. Solche Fragen kommen nur in Sonderrunden dran */
+const LOOSE = /ungefähr|schätzungsweise|Einwohner|im Schnitt|Warum|Wofür|Woher|Worin|Womit|Wodurch|Wonach|etwa\?|maximal|diese[rs]? |gibt es wirklich|botanisch|Adelstitel steht|grüne Paprika|Möhren|nach dem Kino|Dreißigjährige Krieg\?|Großen Gestank|kürzeste|nie mehr nach|Blutgefäße|unter den Finken|blaues Blut|nicht springen|zwei bis vier Stunden|seine eigene Körperlänge|Runde um die Erde|Schleifpapier|Drei-Teile|Prosopagnosie|ganz unten|Trypophobie|eBays|Coq au Vin|keine eigene Armee|Wo begann|Man“ am Ende|Mecklenburg das|Wirecard|Old Firm|Melange|Pleonasmus|Euphemismus|Kaviar|„Audi“ auf|Welche beiden|welcher beiden|Müller-Lüdenscheidt|Naturzustands|zu verkaufen|Krähen im|Liebeserklärung|endete das|Körnung|DJ Ötzi|D-Mark wert|Redewendung|Fremdwort|Chat-Abkürzung|Wäsche|Jugendsprache|Moin|Aloha|Habibi|Rizz|Schreibweise|schreibt man|grenzt nicht|gehört nicht|Pac-Man nicht|zu Skandinavien|Winterschlaf|Wo sitzt die|berühmteste Formel|weißes Schild|„Ping“|Horn vom|Hund, wenn/
+/** Umschreibungen aus mehreren Wörtern trifft keiner wortgleich */
+const EXPLAIN = /^Was (?:bedeute[tn]|meint|heißt|ist „|ist ein |ist in )/
+const SAME = [
+  ['Großbritannien', 'England', 'Vereinigtes Königreich', 'UK'], ['USA', 'Amerika', 'Vereinigte Staaten'], ['Niederlande', 'Holland'], ['Tschechien', 'Tschechische Republik'], ['Nordrhein-Westfalen', 'NRW'], ['Mecklenburg-Vorpommern', 'MV', 'Meck-Pomm'],
+  ['FC Bayern München', 'Bayern', 'Bayern München', 'FC Bayern'], ['FC Barcelona', 'Barcelona', 'Barça'], ['FC Liverpool', 'Liverpool'], ['FC Chelsea', 'Chelsea'], ['FC Porto', 'Porto'], ['Real Madrid', 'Real'], ['Manchester City', 'ManCity', 'Man City'], ['Manchester United', 'ManU', 'Man United'],
+  ['Paris Saint-Germain', 'PSG', 'Paris'], ['Inter Mailand', 'Inter'], ['AC Mailand', 'Milan', 'AC Milan'], ['Borussia Dortmund', 'BVB', 'Dortmund'], ['1. FC Köln', 'Köln', 'FC Köln'], ['Sunzi', 'Sun Tzu', 'Sun Tsu', 'Sunzu'], ['Laozi', 'Laotse', 'Lao Tse', 'Lao Tzu'], ['’Ndrangheta', 'Ndrangheta'],
+  ['Sein Pferd', 'Pferd'], ['Ford Model T', 'Model T', 'Modell T', 'Ford Modell T', 'T-Modell', 'Tin Lizzy'], ['Vince Lombardi Trophy', 'Lombardi', 'Vince Lombardi', 'Lombardi Trophy'], ['Zuschauereffekt', 'Bystander', 'Bystander-Effekt'], ['Navy SEALs', 'SEALs'], ['Queen Victoria', 'Victoria', 'Königin Victoria', 'Viktoria'], ['Michael Schumacher', 'Schumacher', 'Schumi'],
+  ['Atacama-Wüste', 'Atacama'], ['Hahnenkammrennen', 'Hahnenkamm'], ['Völkerschlacht bei Leipzig', 'Völkerschlacht', 'Leipzig'], ['Milgram-Experiment', 'Milgram'], ['Kommando Spezialkräfte', 'Spezialkräfte'], ['Koloss-Kalmar', 'Kalmar', 'Riesenkalmar', 'Tintenfisch'], ['Hornhaut im Auge', 'Hornhaut'], ['Leopard 2', 'Leopard'], ['Vitamin D', 'D', 'D3'],
+  ['Glienicker Brücke', 'Glienicke'], ['Dressurreiten', 'Dressur', 'Reiten'], ['Ski Alpin', 'Ski', 'Skifahren', 'Skirennen'], ['Snowboarden', 'Snowboard'], ['Kanu', 'Kanufahren'], ['Rallye', 'Rallyefahren', 'Motorsport'], ['Eisschnelllauf', 'Eisschnelllaufen'], ['Eiskunstlauf', 'Eiskunstlaufen'], ['Bergsteigen', 'Klettern', 'Bergsteiger'], ['Diskuswurf', 'Diskus', 'Diskuswerfen', 'Leichtathletik'], ['Weitsprung', 'Leichtathletik'], ['Dostojewski', 'Fjodor Dostojewski', 'Dostojewskij'],
+  ['Laut', 'Kräftig'], ['Handy', 'Mobiltelefon'], ['Tüte', 'Tasche', 'Plastiktüte'], ['Büffelmilch', 'Büffel', 'Wasserbüffel'], ['Star-Lord', 'Starlord', 'Peter Quill'], ['Nilpferd', 'Flusspferd', 'Hippo'], ['Schreckliche Echse', 'Schreckensechse', 'Echse'], ['Glühbirne', 'Birne'], ['Kaspisches Meer', 'Kaspisches'], ['Pfandleihhaus', 'Pfandhaus', 'Pfandleihe', 'Pfandleiher'], ['Einen Bruch', 'Bruch', 'Knochenbruch', 'Gebrochener Knochen'],
+]
+const key = (x: string) => x.toLowerCase()
+/** In normalen Runden wird getippt: Die Auswahl wandert nach `alt` und erscheint nur in Sonderrunden */
+export function typed(q: Question): Question {
+  const x = q.a[0]
+  if (q.opts?.length !== 3 || LOOSE.test(q.q) || (EXPLAIN.test(q.q) && x.includes(' ')) || x.length > 28 || x.split(' ').length > 3) return q
+  const more = SAME.filter((g) => key(g[0]) === key(x)).flat(), n = /\d (?:oder|bis|zu|vor) /.test(x) ? null : x.match(/^(?:§ |Block )?(\d[\d.,]*)(?: |$)/)?.[1]
+  if (n) more.push(n, n.replace(/,(\d+)$/, '.$1'))
+  return { ...q, a: [...new Set([...q.a, ...more])], alt: q.opts, opts: undefined, abcd: true }
 }
